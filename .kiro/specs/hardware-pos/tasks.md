@@ -209,7 +209,7 @@ Conventions for every task:
   - Verify 48 dp targets and text scale 1.3 on cart, checkout and PIN screens. Confirm no PIN, M-Pesa code or phone number appears in logs (`debugPrint` audit).
   - _Requirements: R21.6, R21.10_
 
-- [ ] 6.4 End-to-end acceptance on a device
+- [x] 6.4 End-to-end acceptance on a device
   - Walk the flows: setup, sale with Cash + M-Pesa split, credit sale, FIFO settlement, hold with deposit then conversion, sale cancellation, backup, wipe app data, restore on the fresh install, confirm totals match.
   - _Requirements: all_
 
