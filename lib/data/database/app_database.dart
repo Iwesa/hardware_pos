@@ -61,6 +61,16 @@ class AppDatabase extends _$AppDatabase {
 
   static const int currentSchemaVersion = 1;
 
+  Future<void>? _closing;
+
+  /// Safe to call more than once. Restore closes the live database itself and
+  /// then invalidates `appDatabaseProvider`, whose `onDispose` calls this
+  /// again; the second call returns the first close instead of closing twice.
+  @override
+  Future<void> close() => _closing ??= super.close();
+
+  bool get isClosed => _closing != null;
+
   @override
   int get schemaVersion => currentSchemaVersion;
 

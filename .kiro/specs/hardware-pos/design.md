@@ -751,6 +751,14 @@ restore(OwnerApproval approval):
 
 Step 3 uses `NativeDatabase` from `package:drift/native.dart`, so no extra package is needed.
 
+Implementation notes (Phase 5):
+- **Probe without migrations.** `probeSqliteFile` runs every check with the raw SQLite handle inside `NativeDatabase.setup` (with `PRAGMA query_only = 1`), then aborts the open on purpose. Drift closes the handle and never writes `user_version` or runs `onUpgrade` on the candidate. Backups are verified the same way.
+- **Approval and the file picker.** `RestoreService.begin(approval)` spends the Owner approval and returns a single-use `RestoreSession`, so the 60 s TTL only covers the PIN dialog. `prepare(session, picker)` and `restore(session, candidate)` require that session.
+- **Double close.** `AppDatabase.close()` is idempotent (it caches the first close future), so `appDatabaseProvider`'s `onDispose` after `ref.invalidate` does not close the database twice.
+- **`-wal` and `-shm`.** They are deleted right after the rename in both the restore and the rollback path, so an old WAL is never replayed into the new file.
+- **Backup folder and cleanup.** `createBackupFile` creates `<tmp>/backups` recursively before `VACUUM INTO ?`. `cleanupStaleBackups` (run on launch) deletes files older than 1 day in `<tmp>/backups`, plus `receipt_*.pdf`, `hold_*.pdf` and `restore_candidate*` in `<tmp>`.
+- **Period credit metric.** Reports show "Unpaid credit from this period's sales": `SUM(balance)` of credit and partial sales dated in the period, as of now.
+
 ### 8.3 Exporters and receipts
 
 - `ReceiptBuilder`: `buildText(SaleReceiptData)` and `buildPdf(SaleReceiptData)` (`pdf` package, 80 mm-wide page). Also `buildHoldSlip(...)`. Output is written to a temp file and shared with `SharePlus.instance.share`. The `printing` package is used only for `Printing.sharePdf` or PDF preview. No thermal printing.

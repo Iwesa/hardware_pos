@@ -13,6 +13,7 @@ import 'features/auth/splash_screen.dart';
 import 'features/customers/customer_detail_screen.dart';
 import 'features/customers/customers_screen.dart';
 import 'features/customers/settle_debt_screen.dart';
+import 'features/dashboard/dashboard_providers.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/inventory/inventory_screen.dart';
 import 'features/inventory/movement_history_screen.dart';
@@ -27,6 +28,8 @@ import 'features/reservations/reservation_providers.dart';
 import 'features/reservations/reservations_screen.dart';
 import 'features/sales/sale_detail_screen.dart';
 import 'features/sales/sales_list_screen.dart';
+import 'features/reports/reports_screen.dart';
+import 'features/settings/backup_providers.dart';
 import 'features/settings/settings_screen.dart';
 import 'shared/widgets/app_shell.dart';
 
@@ -41,6 +44,10 @@ abstract final class Routes {
   static const customers = '/customers';
   static const inventory = '/inventory';
   static const settings = '/settings';
+  static const reports = '/reports';
+
+  /// Owner only (R17.9, A5). Staff are sent to the dashboard.
+  static const ownerOnly = [reports];
 }
 
 /// Decides where a user may be, from setup and session state (R1.1, R1.4).
@@ -58,6 +65,9 @@ String? appRedirect({
   }
   if (!session.isActive) {
     return location == Routes.lock ? null : Routes.lock;
+  }
+  if (!session.isOwner && Routes.ownerOnly.any(location.startsWith)) {
+    return Routes.dashboard;
   }
   const entryScreens = {Routes.setup, Routes.lock, Routes.splash};
   return entryScreens.contains(location) ? Routes.dashboard : null;
@@ -176,6 +186,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: Routes.settings,
             builder: (_, _) => const SettingsScreen(),
           ),
+          GoRoute(
+            path: Routes.reports,
+            builder: (_, _) => const ReportsScreen(),
+          ),
         ],
       ),
     ],
@@ -201,9 +215,12 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Expire overdue holds on launch (R13.2).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(holdExpiryProvider)();
+      if (!mounted) return;
+      // Expire overdue holds on launch (R13.2).
+      ref.read(holdExpiryProvider)();
+      // Remove temporary backups and shared PDFs older than a day (R19.6).
+      ref.read(backupServiceProvider).cleanupStaleBackups().catchError((_) => 0);
     });
   }
 
@@ -216,8 +233,12 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     ref.read(sessionProvider.notifier).onLifecycleChanged(state);
-    // And on every resume.
-    if (state == AppLifecycleState.resumed) ref.read(holdExpiryProvider)();
+    if (state == AppLifecycleState.resumed) {
+      // And on every resume.
+      ref.read(holdExpiryProvider)();
+      // The EAT day may have changed while the app was in the background.
+      ref.read(todayRangeProvider.notifier).refresh();
+    }
   }
 
   @override

@@ -36,6 +36,10 @@ class RecordingShare implements ShareService {
   @override
   Future<void> shareFile(Uint8List bytes, String fileName, {required String mimeType}) async =>
       files.add(fileName);
+
+  @override
+  Future<void> shareFiles(List<String> paths, {required String mimeType}) async =>
+      files.addAll(paths);
 }
 
 final PinHasher fastHasher = PinHasher(iterations: 50);

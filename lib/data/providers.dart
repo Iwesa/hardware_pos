@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../core/utils/eat_clock.dart';
 import '../core/utils/pin_hasher.dart';
@@ -6,6 +9,7 @@ import 'database/app_database.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/customer_repository.dart';
 import 'repositories/inventory_repository.dart';
+import 'repositories/report_repository.dart';
 import 'repositories/reservation_repository.dart';
 import 'repositories/sales_repository.dart';
 import 'repositories/settings_repository.dart';
@@ -19,9 +23,25 @@ final databasePathProvider = Provider<String>(
 /// it with an in-memory database.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = openAppDatabase(ref.watch(databasePathProvider));
-  ref.onDispose(db.close);
+  // AppDatabase.close is idempotent, so this is safe after RestoreService
+  // has already closed the database before invalidating this provider.
+  ref.onDispose(() {
+    if (!db.isClosed) db.close();
+  });
   return db;
 });
+
+/// App temporary directory (backups, shared PDFs, restore candidates).
+final tempDirProvider = Provider<Future<Directory> Function()>((ref) => getTemporaryDirectory);
+
+/// App documents directory (database and pre-restore snapshots).
+final documentsDirProvider = Provider<Future<Directory> Function()>(
+  (ref) => getApplicationDocumentsDirectory,
+);
+
+final reportRepositoryProvider = Provider<ReportRepository>(
+  (ref) => ReportRepository(ref.watch(appDatabaseProvider)),
+);
 
 final clockProvider = Provider<Clock>((ref) => const SystemClock());
 

@@ -24,6 +24,20 @@ abstract final class SchemaSql {
     'ux_products_name_active',
   ];
 
+  /// Every table a valid backup must contain (R20.3).
+  static const List<String> tableNames = [
+    'shop_users',
+    'app_settings',
+    'products',
+    'stock_movements',
+    'customers',
+    'sales',
+    'sale_items',
+    'reservations',
+    'reservation_items',
+    'payments',
+  ];
+
   static const List<String> triggerNames = [
     'trg_movements_no_update',
     'trg_movements_no_delete',

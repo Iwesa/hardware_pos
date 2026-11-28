@@ -397,6 +397,85 @@ abstract final class AppStrings {
     SaleStatus.cancelled => 'Cancelled',
   };
 
+  // --- Dashboard (Phase 5) ------------------------------------------------------
+  static const String takingsToday = "Today's takings";
+  static const String takingsCash = 'Cash';
+  static const String takingsMpesa = 'M-Pesa';
+  static const String takingsTotal = 'Total';
+  static const String salesToday = 'Sales today';
+  static const String marginToday = 'Gross margin today';
+  static const String outstandingCredit = 'Customers owe';
+  static const String lowStockTile = 'Low stock items';
+  static const String activeHoldsTile = 'Active holds';
+  static const String openReports = 'Reports';
+  static const String backupReminderNever = 'No backup yet. Back up the shop data now.';
+  static String backupReminderOld(String date) =>
+      'Last backup was on $date. Back up the shop data now.';
+  static const String backupNow = 'Back up now';
+
+  // --- Reports ------------------------------------------------------------------
+  static const String reportsTitle = 'Reports';
+  static const String reportDaily = 'Daily report';
+  static const String reportMonthly = 'Monthly report';
+  static const String periodDay = 'Day';
+  static const String periodMonth = 'Month';
+  static String reportTitle(String kind, String label) => '$kind $label';
+  static const String previousPeriod = 'Previous';
+  static const String nextPeriod = 'Next';
+  static const String reportEmpty = 'No sales or payments in this period.';
+  static const String exportCsv = 'Export CSV';
+  static const String exportPdf = 'Export PDF';
+  static const String moneyInSection = 'Money in (by payment date)';
+  static const String salesSection = 'Sales (by sale date)';
+  static const String perDaySection = 'Per day';
+  static const String salesListSection = 'Sales';
+  static const String colDate = 'Date';
+  static const String colSales = 'Sales';
+  static const String colRevenue = 'Revenue';
+  static const String colCogs = 'Cost of goods';
+  static const String colMargin = 'Gross margin';
+  static const String colCashIn = 'Cash in';
+  static const String colMpesaIn = 'M-Pesa in';
+  static const String colNetIn = 'Net money in';
+  static const String colSaleNumber = 'Sale';
+  static const String colDateTime = 'Date and time';
+  static const String colStatus = 'Status';
+  static const String colTotal = 'Total';
+  static const String colPaid = 'Paid';
+  static const String colBalance = 'Balance';
+
+  /// Period credit metric: what is still unpaid now on sales made in the
+  /// period, not all credit given or all debt outstanding.
+  static const String unpaidCreditLabel = "Unpaid credit from this period's sales";
+  static const String unpaidCreditHelp =
+      'What customers still owe today on sales made in this period. '
+      'Debt payments received since then are already deducted.';
+
+  // --- Backup and restore ---------------------------------------------------------
+  static const String backupSection = 'Backup';
+  static const String backupExport = 'Back up and share';
+  static const String backupRestore = 'Restore from backup';
+  static String backupLast(String when) => 'Last backup: $when';
+  static const String backupNeverDone = 'Never backed up';
+  static const String backupDone = 'Backup created and shared.';
+  static const String backupWriteFailed = 'the backup could not be written';
+  static String backupCheckFailed(String detail) => 'the integrity check failed ($detail)';
+  static const String backupNotSqlite = 'it is not a Hardware POS backup';
+  static const String backupBrokenLinks = 'it contains broken links between records';
+  static const String backupNewerVersion =
+      'it was made by a newer version of the app. Update the app first';
+  static String backupMissingTables(String names) => 'it is missing tables ($names)';
+  static const String backupNoOwner = 'it does not have exactly one Owner profile';
+  static const String backupRestoreRolledBack =
+      'the restored data could not be opened, so your previous data was put back';
+  static const String restoreConfirmTitle = 'Replace all shop data?';
+  static String restoreConfirmMessage(String newestSale, int products) =>
+      'This backup has $products products and its newest sale is from $newestSale. '
+      'All data on this phone will be replaced. A safety copy of the current data is kept.';
+  static const String restoreNoSales = 'no sales';
+  static const String restoreReplace = 'Replace data';
+  static const String restoreDone = 'Backup restored. Sign in again.';
+
   // --- Settings -------------------------------------------------------------
   static const String settingsTitle = 'Settings';
   static const String shopProfile = 'Shop';

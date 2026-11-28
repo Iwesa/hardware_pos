@@ -161,37 +161,37 @@ Conventions for every task:
 
 ## Phase 5: Dashboard, reports and VACUUM INTO backup
 
-- [ ] 5.1 Dashboard and report DAOs
+- [x] 5.1 Dashboard and report DAOs
   - `DashboardDao` streams and `ReportDao` queries from design 7. `todayRangeProvider` with midnight rollover and resume listener.
   - _Requirements: R16, R17.1 to R17.4_
 
-- [ ] 5.2 `report_repository_test.dart`
+- [x] 5.2 `report_repository_test.dart`
   - Takings split by method includes deposits (on the day received), bulk settlements and refunds (negative, on refund day). Margin uses `unit_cost_price` snapshot, so a later cost change does not move it. Cancelled sales excluded from sales value, margin and receivables. EAT boundary: a payment at 21:00 UTC on day D falls on EAT day D+1. Monthly per-day grouping totals equal the monthly total. Stream emits after a new sale commits (test with `expectLater` on `watch()`).
   - Low-stock count uses `available_stock <= min_stock_level`.
   - _Requirements: R16, R17_
 
-- [ ] 5.3 Dashboard screen
+- [x] 5.3 Dashboard screen
   - Tiles for takings (Cash, M-Pesa, total), sales today, outstanding credit, low stock, active reservations, tap-through filters, Owner-only margin tile and backup reminder.
   - _Requirements: R16, R19.7_
 
-- [ ] 5.4 Reports screens and exporters
+- [x] 5.4 Reports screens and exporters
   - Day and month pickers, summary and per-day table, empty state. `ReportExporter` CSV and PDF, share through `share_plus`. Reports route Owner-only.
   - Unit tests: CSV quoting of commas and quotes, formula neutralization, integer KES in CSV, PDF generation returns non-empty bytes.
   - _Requirements: R17.5 to R17.9_
 
-- [ ] 5.5 `BackupService`
+- [x] 5.5 `BackupService`
   - `createBackup` with `VACUUM INTO ?` outside a transaction, read-only integrity check, share, cleanup, `last_backup_at` (design 8.1).
   - _Requirements: R19_
 
-- [ ] 5.6 `RestoreService`
+- [x] 5.6 `RestoreService`
   - Owner approval, copy to app-private temp, candidate validation, snapshot, close and swap, delete `-wal` and `-shm`, reopen, rollback on failure, forced sign-out (design 8.2). Settings screens (Owner only) with confirmation summary.
   - _Requirements: R20, R2.1, R2.6_
 
-- [ ] 5.7 `backup_service_test.dart`
+- [x] 5.7 `backup_service_test.dart`
   - Use a file database in a temp directory. Backup file opens, passes `integrity_check`, contains the same sale and stock rows, and no `-wal` file is needed. Partial file deleted on failure. Restore rejects: random bytes, truncated file, newer `user_version`, missing tables, zero owners. Restore without a valid approval throws before touching the picker. Restore of a good file replaces data; a forced reopen failure restores the snapshot.
   - _Requirements: R19, R20_
 
-- [ ] 5.8 **Gate 5**: `flutter analyze`, `flutter test` pass, including 5.2, 5.4 and 5.7.
+- [x] 5.8 **Gate 5**: `flutter analyze`, `flutter test` pass, including 5.2, 5.4 and 5.7.
 
 ---
 

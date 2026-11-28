@@ -8,8 +8,9 @@ mixin _$DashboardDaoMixin on DatabaseAccessor<AppDatabase> {
   $ShopUsersTable get shopUsers => attachedDatabase.shopUsers;
   $ReservationsTable get reservations => attachedDatabase.reservations;
   $SalesTable get sales => attachedDatabase.sales;
-  $PaymentsTable get payments => attachedDatabase.payments;
   $ProductsTable get products => attachedDatabase.products;
+  $SaleItemsTable get saleItems => attachedDatabase.saleItems;
+  $PaymentsTable get payments => attachedDatabase.payments;
   DashboardDaoManager get managers => DashboardDaoManager(this);
 }
 
@@ -24,8 +25,10 @@ class DashboardDaoManager {
       $$ReservationsTableTableManager(_db.attachedDatabase, _db.reservations);
   $$SalesTableTableManager get sales =>
       $$SalesTableTableManager(_db.attachedDatabase, _db.sales);
-  $$PaymentsTableTableManager get payments =>
-      $$PaymentsTableTableManager(_db.attachedDatabase, _db.payments);
   $$ProductsTableTableManager get products =>
       $$ProductsTableTableManager(_db.attachedDatabase, _db.products);
+  $$SaleItemsTableTableManager get saleItems =>
+      $$SaleItemsTableTableManager(_db.attachedDatabase, _db.saleItems);
+  $$PaymentsTableTableManager get payments =>
+      $$PaymentsTableTableManager(_db.attachedDatabase, _db.payments);
 }

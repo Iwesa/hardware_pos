@@ -80,6 +80,14 @@ void main() {
     });
   });
 
+  test('reports are Owner only', () {
+    final staff = SessionState(user: _user(Role.staff));
+    final owner = SessionState(user: _user(Role.owner));
+    expect(appRedirect(setupComplete: true, session: staff, location: Routes.reports), Routes.dashboard);
+    expect(appRedirect(setupComplete: true, session: owner, location: Routes.reports), isNull);
+    expect(appRedirect(setupComplete: true, session: staff, location: Routes.settings), isNull);
+  });
+
   test('SessionState copyWith and flags', () {
     final staff = SessionState(user: _user(Role.staff));
     expect(staff.isOwner, isFalse);

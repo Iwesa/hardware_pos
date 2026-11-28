@@ -10,6 +10,9 @@ abstract class ShareService {
 
   /// Writes [bytes] to a temporary file named [fileName] and shares it.
   Future<void> shareFile(Uint8List bytes, String fileName, {required String mimeType});
+
+  /// Shares files that already exist.
+  Future<void> shareFiles(List<String> paths, {required String mimeType});
 }
 
 class SharePlusShareService implements ShareService {
@@ -23,11 +26,15 @@ class SharePlusShareService implements ShareService {
     final directory = await getTemporaryDirectory();
     final file = File('${directory.path}${Platform.pathSeparator}$fileName');
     await file.writeAsBytes(bytes, flush: true);
-    // Not deleted straight away: the receiving app may read it after the
-    // share sheet closes. The same name is overwritten on the next share and
-    // the OS clears the temporary directory.
+    // Kept for now; BackupService.cleanupStaleBackups deletes receipt and
+    // hold-slip PDFs older than a day on the next launch.
+    await shareFiles([file.path], mimeType: mimeType);
+  }
+
+  @override
+  Future<void> shareFiles(List<String> paths, {required String mimeType}) async {
     await SharePlus.instance.share(
-      ShareParams(files: [XFile(file.path, mimeType: mimeType)]),
+      ShareParams(files: [for (final p in paths) XFile(p, mimeType: mimeType)]),
     );
   }
 }

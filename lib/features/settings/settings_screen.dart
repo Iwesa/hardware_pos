@@ -8,6 +8,7 @@ import '../../shared/widgets/owner_pin_dialog.dart';
 import '../auth/auth_providers.dart';
 import '../auth/owner_approval.dart';
 import '../auth/session.dart';
+import 'backup_section.dart';
 import 'pin_change_dialog.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -113,6 +114,8 @@ class SettingsScreen extends ConsumerWidget {
                 if (done && context.mounted) _snack(context, AppStrings.staffPinReset);
               },
             ),
+          // Backups hold PIN hashes, so only the Owner sees them (A5).
+          if (isOwner) const BackupSection(),
           _Section(AppStrings.accountSection),
           ListTile(
             leading: const Icon(Icons.logout),
