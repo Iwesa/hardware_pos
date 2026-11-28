@@ -13,7 +13,8 @@ inclusion: always
 - **UI System**: Material 3 with high-contrast light/dark themes and minimum `48dp` touch targets for shop-floor ergonomics
 
 ## Approved Packages
-- `drift`, `drift_flutter`, `drift_dev`, `build_runner` (database codegen only)
+- `drift`, `drift_flutter`, `drift_dev`, `build_runner` (database codegen only; run `dart run build_runner build`)
+- `material_ui` (Material 3 widgets; `package:flutter/material.dart` is deprecated as of Flutter 3.47, import `package:material_ui/material_ui.dart`)
 - `flutter_riverpod`
 - `go_router`
 - `intl` (KES currency formatting `#,##0` and EAT date formatting)

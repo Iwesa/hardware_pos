@@ -4,7 +4,7 @@ Work top to bottom. Each phase is a vertical slice (schema, repository, provider
 
 Conventions for every task:
 - Obey `.kiro/steering/*`: approved packages only, `build_runner` for Drift only, no Riverpod codegen, all UI strings in `lib/core/constants/app_strings.dart`, `int` KES, `StockQty` for quantities.
-- Run `dart run build_runner build --delete-conflicting-outputs` after any Drift table or DAO change.
+- Run `dart run build_runner build` after any Drift table or DAO change.
 - Run `flutter analyze` with no new warnings before ticking a task.
 - `_Requirements_` lists the requirement IDs the task satisfies. Design section numbers are in `design.md`.
 
@@ -58,39 +58,39 @@ Conventions for every task:
 
 ## Phase 2: Authentication and inventory
 
-- [ ] 2.1 `AuthDao`, `SettingsDao`, `AuthRepository`
+- [x] 2.1 `AuthDao`, `SettingsDao`, `AuthRepository`
   - Implement setup, `signIn`, lockout schedule, `verifyOwnerPin`, `OwnerApproval` (single use, 60 s TTL, action-bound), `changeOwnPin`, `resetStaffPin`.
   - _Requirements: R1.1 to R1.7, R1.11, R1.12, R2.1 to R2.6, R2.8_
 
-- [ ] 2.2 `auth_repository_test.dart`
+- [x] 2.2 `auth_repository_test.dart`
   - Setup creates two users and hashes (no plain PIN in the db). Wrong PIN increments counter. Fifth failure locks 30 s, next streak 60 s, cap 15 min. Locked profile rejects even the correct PIN. Approval expires after 60 s, works once, fails for another action. Staff PIN cannot yield an approval.
   - _Requirements: R1.6, R1.7, R2.3 to R2.6, R2.8_
 
-- [ ] 2.3 Inventory DAOs and `InventoryRepository`
+- [x] 2.3 Inventory DAOs and `InventoryRepository`
   - `ProductDao` (guarded stock updates), `MovementDao`, then `createProduct`, `updateProductDetails`, `updateProductPrices`, `recordRestock`, `recordAdjustment`, `verifyLedger` (design 6.1).
   - _Requirements: R3.1, R4.1 to R4.9, R5.7 to R5.9, R6.1 to R6.9_
 
-- [ ] 2.4 `inventory_repository_test.dart` (mandatory test T1)
+- [x] 2.4 `inventory_repository_test.dart` (mandatory test T1)
   - Quantities `0.25`, `2.5`, `10.0` stored and summed exactly; `available_stock = current - reserved`.
   - Opening stock writes a `restock` movement; price edit throws `UnauthorizedPinException` without approval and succeeds with one; negative adjustment needs approval; adjustment below `reserved_stock` throws `InsufficientStockException`; `pcs` rejects `1.5`; deactivate with reserved stock rejected; unit change with history rejected; duplicate active name rejected.
   - `verifyLedger()` returns empty after a mixed sequence; direct `UPDATE`/`DELETE` on `stock_movements` fails.
   - _Requirements: R4, R5, R6, R2.6_
 
-- [ ] 2.5 Auth providers, lock flow and screens
+- [x] 2.5 Auth providers, lock flow and screens
   - `sessionProvider` (`Notifier`), lifecycle-based idle lock, `BiometricGateway` over `local_auth` (fall back to PIN), setup screen, profile picker, PIN pad using `NumericKeypad`, `OwnerPinDialog`, settings for lock timeout and biometric toggle.
   - go_router with redirects (design 9.2).
   - _Requirements: R1, R2.2, R2.7, R3.2_
 
-- [ ] 2.6 Inventory providers and screens
+- [x] 2.6 Inventory providers and screens
   - Product list with search and low-stock chip, product form (price fields prompt `OwnerPinDialog` on edit), restock and adjustment sheets (reason required, negative delta prompts the dialog), movement history with paging.
   - _Requirements: R4, R6.6 to R6.10_
 
-- [ ] 2.7 Theme and shared widgets
+- [x] 2.7 Theme and shared widgets
   - High-contrast light and dark Material 3 themes with 48 dp minimums. `NumericKeypad`, `StatusBadge`, `ConfirmationDialog`, `QtyField`, `KesText`.
   - Widget tests: keypad decimal point only for fractional units; tap targets at least 48 dp.
   - _Requirements: R21.6_
 
-- [ ] 2.8 **Gate 2**: `flutter analyze` and `flutter test` pass, including tests 1.8, 2.2, 2.4. Manual check: first-run setup, sign in as each role, create a product, a restock, and a gated price edit.
+- [x] 2.8 **Gate 2**: `flutter analyze` and `flutter test` pass, including tests 1.8, 2.2, 2.4. Manual check: first-run setup, sign in as each role, create a product, a restock, and a gated price edit.
 
 ---
 
