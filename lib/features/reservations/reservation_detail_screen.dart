@@ -10,6 +10,7 @@ import '../../core/utils/kes.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/reservation_models.dart';
 import '../../data/services/receipt_builder.dart';
+import '../../shared/widgets/amount_row.dart';
 import '../../shared/widgets/confirmation_dialog.dart';
 import '../../shared/widgets/owner_pin_dialog.dart';
 import '../../shared/widgets/tender_dialog.dart';
@@ -139,13 +140,8 @@ class ReservationDetailScreen extends ConsumerWidget {
           final theme = Theme.of(context);
           final expected = r.expectedCollectionDate;
 
-          Widget amountRow(String label, int amount, Key key) => Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(label, style: theme.textTheme.titleMedium),
-              Text(formatKes(amount), key: key, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-            ],
-          );
+          Widget amountRow(String label, int amount, Key key) =>
+              AmountRow(label: label, amount: formatKes(amount), amountKey: key);
 
           return ListView(
             padding: const EdgeInsets.all(16),

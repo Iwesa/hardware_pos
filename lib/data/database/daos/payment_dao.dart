@@ -15,13 +15,21 @@ class PaymentDao extends DatabaseAccessor<AppDatabase> with _$PaymentDaoMixin {
   Future<int> insertPayment(PaymentsCompanion payment) =>
       into(payments).insert(payment);
 
+  /// Duplicate check lookup. `mpesa_code = ?` implies `IS NOT NULL`, so the
+  /// partial index `idx_payments_mpesa_code` (bulk rows included) serves it.
+  /// No ORDER BY: the planner could otherwise prefer a rowid scan to avoid a
+  /// sort, and any matching row is enough to reject the code.
+  static const String findByMpesaCodeSql = 'SELECT * FROM payments WHERE mpesa_code = ?1 LIMIT 1';
+
   /// Any payment (bulk or not) already carrying [code].
-  Future<Payment?> findByMpesaCode(String code) =>
-      (select(payments)
-            ..where((p) => p.mpesaCode.equals(code))
-            ..orderBy([(p) => OrderingTerm.asc(p.id)])
-            ..limit(1))
-          .getSingleOrNull();
+  Future<Payment?> findByMpesaCode(String code) async {
+    final row = await customSelect(
+      findByMpesaCodeSql,
+      variables: [Variable<String>(code)],
+      readsFrom: {payments},
+    ).getSingleOrNull();
+    return row == null ? null : payments.map(row.data);
+  }
 
   Future<List<Payment>> paymentsForSale(int saleId) =>
       (select(payments)

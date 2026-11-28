@@ -197,15 +197,15 @@ Conventions for every task:
 
 ## Phase 6: Hardening and acceptance
 
-- [ ] 6.1 Offline and layering audit
+- [x] 6.1 Offline and layering audit
   - Search `lib/` for `http`, `dio`, `firebase`, `supabase`, `hive`, `provider:`, `bloc`, `riverpod_generator`, `sqlcipher`. Search for `double` used with money or quantity. Search widgets and providers for DAO write calls. Confirm the release manifest merge has no `INTERNET` permission (`flutter build apk --release`, then inspect the merged manifest).
   - _Requirements: R21.1, R21.3, R21.4, R21.12_
 
-- [ ] 6.2 Performance check
+- [x] 6.2 Performance check
   - Seed 200 products and 20,000 sales in a debug-only test. Measure POS open, add-to-cart and a 10-line checkout against R21.5, and check query plans use the indexes in design 3.4 (`EXPLAIN QUERY PLAN` in a test for the FIFO, daily report and M-Pesa lookup queries).
   - _Requirements: R21.5_
 
-- [ ] 6.3 Accessibility and privacy pass
+- [x] 6.3 Accessibility and privacy pass
   - Verify 48 dp targets and text scale 1.3 on cart, checkout and PIN screens. Confirm no PIN, M-Pesa code or phone number appears in logs (`debugPrint` audit).
   - _Requirements: R21.6, R21.10_
 
@@ -213,4 +213,4 @@ Conventions for every task:
   - Walk the flows: setup, sale with Cash + M-Pesa split, credit sale, FIFO settlement, hold with deposit then conversion, sale cancellation, backup, wipe app data, restore on the fresh install, confirm totals match.
   - _Requirements: all_
 
-- [ ] 6.5 **Final gate**: `flutter analyze`, full `flutter test`, and the five mandatory test groups (T1 to T5) pass.
+- [x] 6.5 **Final gate**: `flutter analyze`, full `flutter test`, and the five mandatory test groups (T1 to T5) pass.

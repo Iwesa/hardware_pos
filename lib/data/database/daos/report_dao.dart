@@ -34,18 +34,29 @@ class ReportDao extends DatabaseAccessor<AppDatabase> with _$ReportDaoMixin {
 
   static const int _offset = EatTime.offsetSeconds;
 
-  /// Revenue from `line_total` and cost from the snapshotted
-  /// `unit_cost_price`, per day, for non-cancelled sales dated in the period
-  /// (R17.3).
-  Future<List<SalesDayRow>> salesByDay(DateTime from, DateTime to) async {
-    final rows = await customSelect(
+  /// Range on `sale_date` uses `idx_sales_sale_date`; items join through
+  /// `idx_sale_items_sale`.
+  static const String salesByDaySql =
       "SELECT date(s.sale_date + $_offset, 'unixepoch') AS day, "
       'COUNT(DISTINCT s.id) AS sales_count, '
       'COALESCE(SUM(si.line_total), 0) AS revenue, '
       'COALESCE(SUM((si.quantity * si.unit_cost_price + 500) / 1000), 0) AS cogs '
       'FROM sales s JOIN sale_items si ON si.sale_id = s.id '
       "WHERE s.status <> 'cancelled' AND s.sale_date >= ?1 AND s.sale_date < ?2 "
-      'GROUP BY day ORDER BY day',
+      'GROUP BY day ORDER BY day';
+
+  /// Range on `payment_date` uses `idx_payments_payment_date`.
+  static const String cashByDaySql =
+      "SELECT date(payment_date + $_offset, 'unixepoch') AS day, method, SUM(amount) AS net "
+      'FROM payments WHERE payment_date >= ?1 AND payment_date < ?2 '
+      'GROUP BY day, method ORDER BY day, method';
+
+  /// Revenue from `line_total` and cost from the snapshotted
+  /// `unit_cost_price`, per day, for non-cancelled sales dated in the period
+  /// (R17.3).
+  Future<List<SalesDayRow>> salesByDay(DateTime from, DateTime to) async {
+    final rows = await customSelect(
+      salesByDaySql,
       variables: [Variable<DateTime>(from), Variable<DateTime>(to)],
       readsFrom: {sales, saleItems},
     ).get();
@@ -64,9 +75,7 @@ class ReportDao extends DatabaseAccessor<AppDatabase> with _$ReportDaoMixin {
   /// on the day the money moved (R17.4).
   Future<List<CashDayRow>> cashByDay(DateTime from, DateTime to) async {
     final rows = await customSelect(
-      "SELECT date(payment_date + $_offset, 'unixepoch') AS day, method, SUM(amount) AS net "
-      'FROM payments WHERE payment_date >= ?1 AND payment_date < ?2 '
-      'GROUP BY day, method ORDER BY day, method',
+      cashByDaySql,
       variables: [Variable<DateTime>(from), Variable<DateTime>(to)],
       readsFrom: {payments},
     ).get();

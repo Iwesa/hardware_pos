@@ -12,6 +12,7 @@ import '../../data/database/app_database.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/reservation_models.dart';
 import '../../data/repositories/sales_models.dart';
+import '../../shared/widgets/amount_row.dart';
 import '../../shared/widgets/kes_widgets.dart';
 import '../../shared/widgets/mpesa_code_field.dart';
 import '../../shared/widgets/owner_pin_dialog.dart';
@@ -267,16 +268,11 @@ class _NewReservationScreenState extends ConsumerState<NewReservationScreen> {
               label: const Text(AppStrings.addItem),
             ),
             const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(AppStrings.totalLabel, style: theme.textTheme.titleLarge),
-                Text(
-                  formatKes(_total),
-                  key: const ValueKey('hold-total'),
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ],
+            AmountRow(
+              label: AppStrings.totalLabel,
+              amount: formatKes(_total),
+              amountKey: const ValueKey('hold-total'),
+              style: theme.textTheme.titleLarge,
             ),
             const Divider(height: 32),
             ListTile(

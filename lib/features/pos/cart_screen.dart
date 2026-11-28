@@ -6,6 +6,7 @@ import '../../core/constants/app_strings.dart';
 import '../../core/errors/error_messages.dart';
 import '../../core/utils/kes.dart';
 import '../../core/utils/stock_qty.dart';
+import '../../shared/widgets/amount_row.dart';
 import '../../shared/widgets/kes_widgets.dart';
 import '../../shared/widgets/owner_pin_dialog.dart';
 import '../../shared/widgets/qty_keypad_dialog.dart';
@@ -63,16 +64,11 @@ class CartScreen extends ConsumerWidget {
                           style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w600),
                         ),
                       ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(AppStrings.totalLabel, style: theme.textTheme.titleLarge),
-                        Text(
-                          formatKes(cart.total),
-                          key: const ValueKey('cart-total'),
-                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ],
+                    AmountRow(
+                      label: AppStrings.totalLabel,
+                      amount: formatKes(cart.total),
+                      amountKey: const ValueKey('cart-total'),
+                      style: theme.textTheme.titleLarge,
                     ),
                     const SizedBox(height: 8),
                     FilledButton(

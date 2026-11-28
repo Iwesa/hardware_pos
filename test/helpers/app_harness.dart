@@ -62,7 +62,11 @@ class AppHarness {
   Future<T> real<T>(Future<T> Function() body) async => (await tester.runAsync(body)) as T;
 
   /// [seed] runs against the database before the app starts.
-  Future<void> start({Future<void> Function(AppDatabase db)? seed}) async {
+  Future<void> start({
+    Future<void> Function(AppDatabase db)? seed,
+    Size physicalSize = const Size(900, 2600),
+    double devicePixelRatio = 1,
+  }) async {
     db = await real(createTestDb);
     await real(() async {
       ownerId = await _user(Role.owner, '1234');
@@ -71,8 +75,8 @@ class AppHarness {
       await db.settingsDao.put(SettingKeys.setupComplete, '1');
       if (seed != null) await seed(db);
     });
-    tester.view.physicalSize = const Size(900, 2600);
-    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = physicalSize;
+    tester.view.devicePixelRatio = devicePixelRatio;
     addTearDown(tester.view.reset);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());
@@ -128,6 +132,7 @@ class AppHarness {
     }
     await tester.pump();
     await tester.ensureVisible(finder);
+    await tester.pump(); // lay out the scrolled position before tapping
     await tester.tap(finder);
     await settle();
   }

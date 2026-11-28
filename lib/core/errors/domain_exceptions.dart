@@ -33,8 +33,9 @@ final class DuplicateMpesaCodeException extends DomainException {
   /// Human-readable reference such as `sale S-20261128-0001`.
   final String? usedBy;
 
+  /// Masked so an unhandled error never writes a full code to logcat (R21.10).
   @override
-  String toString() => 'DuplicateMpesaCodeException($code, usedBy: $usedBy)';
+  String toString() => 'DuplicateMpesaCodeException(${maskMpesaCode(code)})';
 }
 
 /// An M-Pesa code failed format validation.
@@ -44,7 +45,13 @@ final class InvalidMpesaCodeException extends DomainException {
   final String code;
 
   @override
-  String toString() => 'InvalidMpesaCodeException($code)';
+  String toString() => 'InvalidMpesaCodeException(${maskMpesaCode(code)})';
+}
+
+/// `SK12AB34CD` becomes `********CD`. Used anywhere a code could reach a log.
+String maskMpesaCode(String code) {
+  if (code.length <= 2) return '*' * code.length;
+  return '${'*' * (code.length - 2)}${code.substring(code.length - 2)}';
 }
 
 enum UnauthorizedReason {

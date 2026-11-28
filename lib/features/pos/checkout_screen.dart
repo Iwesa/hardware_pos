@@ -7,6 +7,7 @@ import '../../core/errors/domain_exceptions.dart';
 import '../../core/errors/error_messages.dart';
 import '../../core/utils/kes.dart';
 import '../../data/providers.dart';
+import '../../shared/widgets/amount_row.dart';
 import '../../shared/widgets/kes_widgets.dart';
 import '../../shared/widgets/mpesa_code_field.dart';
 import '../../shared/widgets/owner_pin_dialog.dart';
@@ -118,20 +119,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final needsCustomer = summary != null && summary.balance > 0 && cart.customer == null;
     final canSubmit = !_busy && !cart.isEmpty && summary != null && !needsCustomer;
 
-    Widget summaryRow(String label, int amount, {Key? key, bool strong = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: strong ? theme.textTheme.titleLarge : theme.textTheme.titleMedium),
-          Text(
-            formatKes(amount),
-            key: key,
-            style: (strong ? theme.textTheme.titleLarge : theme.textTheme.titleMedium)
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
+    Widget summaryRow(String label, int amount, {Key? key, bool strong = false}) => AmountRow(
+      label: label,
+      amount: formatKes(amount),
+      amountKey: key,
+      style: strong ? theme.textTheme.titleLarge : theme.textTheme.titleMedium,
     );
 
     return Scaffold(

@@ -98,11 +98,9 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
           ),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 1.6,
+          // Two columns whose tiles size to their text, so large system font
+          // sizes grow the tiles instead of overflowing them (R21.6).
+          _TwoColumn(
             children: [
               _Tile(id: 'tile-sales', label: AppStrings.salesToday, value: _kes(salesValue)),
               if (isOwner)
@@ -147,6 +145,26 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
+class _TwoColumn extends StatelessWidget {
+  const _TwoColumn({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 4.0;
+        final width = (constraints.maxWidth - gap) / 2;
+        return Wrap(
+          spacing: gap,
+          children: [for (final child in children) SizedBox(width: width, child: child)],
+        );
+      },
+    );
+  }
+}
+
 class _Tile extends StatelessWidget {
   _Tile({required this.id, required this.label, required this.value, this.onTap, this.alert = false})
     : super(key: ValueKey(id));
@@ -167,10 +185,11 @@ class _Tile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(label, style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
