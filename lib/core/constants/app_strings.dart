@@ -213,6 +213,13 @@ abstract final class AppStrings {
   static String refundOfPayment(int paymentId) => 'Refund of payment #$paymentId';
   static const String customerNameRule =
       'Enter the customer name (up to 80 characters).';
+  static const String entityCustomer = 'customer';
+  static const String entityReservation = 'hold';
+  static const String collectionDateRule = 'The collection date cannot be in the past.';
+  static const String holdCancelledReason = 'Hold cancelled';
+  static const String holdExpiredReason = 'Hold expired';
+  static const String refundedState = 'refunded';
+  static const String noDepositToRefund = 'There is no deposit to refund.';
 
   // --- POS ------------------------------------------------------------------
   static const String navSell = 'Sell';
@@ -299,6 +306,89 @@ abstract final class AppStrings {
   static const String receiptRefund = 'Refund';
   static const String receiptCancelledBanner = '*** CANCELLED ***';
   static const String receiptThanks = 'Thank you for your business.';
+
+  // --- Navigation (Phase 4) ---------------------------------------------------
+  static const String navHolds = 'Holds';
+  static const String navCustomers = 'Customers';
+  static const String openSettings = 'Settings';
+
+  // --- Customers --------------------------------------------------------------
+  static const String customersTitle = 'Customers';
+  static const String withDebtFilter = 'With debt';
+  static const String owes = 'Owes';
+  static const String noDebt = 'Nothing owed';
+  static const String outstandingLabel = 'Outstanding';
+  static const String openSalesTitle = 'Unpaid sales (oldest first)';
+  static const String noOpenSales = 'No unpaid sales.';
+  static const String recentPaymentsTitle = 'Recent payments';
+  static const String noPayments = 'No payments yet.';
+  static const String holdsTitle = 'Holds';
+  static const String editCustomer = 'Edit customer';
+  static const String settleDebt = 'Record debt payment';
+  static const String settleTitle = 'Debt payment';
+  static const String settleIntro =
+      'The payment clears the oldest unpaid sales first.';
+  static const String allocationPreview = 'Will be applied to';
+  static const String allocationDone = 'Payment applied';
+  static String allocationLine(String saleNumber, String amount, String status) =>
+      '$saleNumber: $amount ($status)';
+  static String remainingOwed(String amount) => 'Still owed: $amount';
+  static String amountOver(String outstanding) =>
+      'The customer owes $outstanding. Enter that amount or less.';
+  static const String recordPayment = 'Record payment';
+  static const String customerSaved = 'Customer saved.';
+  static const String notesFieldLabel = 'Notes (optional)';
+
+  // --- Reservations -------------------------------------------------------------
+  static const String reservationsTitle = 'Holds';
+  static const String newHold = 'New hold';
+  static const String noHolds = 'No holds.';
+  static const String holdItems = 'Items';
+  static const String addItem = 'Add item';
+  static const String chooseProduct = 'Choose product';
+  static const String expectedDateLabel = 'Collect by (optional)';
+  static const String noExpectedDate = 'No collection date';
+  static const String pickDate = 'Pick date';
+  static const String clearDate = 'Clear date';
+  static const String depositSection = 'Deposit (optional)';
+  static const String noDeposit = 'No deposit';
+  static const String depositAmountLabel = 'Deposit (KES)';
+  static const String createHold = 'Create hold';
+  static const String holdCreated = 'Hold created.';
+  static const String holdNeedsItems = 'Add at least one item.';
+  static const String addDeposit = 'Add deposit';
+  static const String convertToSale = 'Customer collected: make sale';
+  static const String convertTitle = 'Collect and make sale';
+  static String convertSummary(String total, String deposit, String due) =>
+      'Total $total. Deposit paid $deposit. Due now $due.';
+  static const String pickupPaymentLabel = 'Payment now (KES, 0 for none)';
+  static const String cancelHold = 'Cancel hold';
+  static const String cancelHoldMessage =
+      'Release the held stock? Any deposit stays recorded until refunded.';
+  static const String holdCancelledMessage = 'Hold cancelled. Stock released.';
+  static const String refundDeposit = 'Refund deposit';
+  static String depositHeld(String amount) => 'Deposit held: $amount, refund available';
+  static const String depositRefunded = 'Deposit refunded.';
+  static const String depositRecorded = 'Deposit recorded.';
+  static const String shareSlip = 'Share hold slip';
+  static const String viewSale = 'View sale';
+  static const String statusFilterActive = 'Active';
+  static const String statusFilterAll = 'All';
+  static String holdSlipTitle(int id) => 'Hold #$id';
+  static String holdCollectBy(String date) => 'Collect by: $date';
+  static String holdDepositPaid(String amount) => 'Deposit paid: $amount';
+  static String holdBalanceExpected(String amount) => 'Balance on collection: $amount';
+  static String holdStatusLine(String status) => 'Status: $status';
+  static const String holdPricesLocked = 'Prices are locked until collection.';
+  static String holdListSubtitle(String customer, String total) => '$customer · $total';
+  static const String depositLabel = 'Deposit';
+  static const String balanceExpectedLabel = 'Balance on collection';
+  static String reservationStatusLabel(ReservationStatus status) => switch (status) {
+    ReservationStatus.active => 'Active',
+    ReservationStatus.collected => 'Collected',
+    ReservationStatus.cancelled => 'Cancelled',
+    ReservationStatus.expired => 'Expired',
+  };
 
   static String saleStatusLabel(SaleStatus status) => switch (status) {
     SaleStatus.completed => 'Paid',

@@ -607,10 +607,13 @@ Worked example (R12.11): total 5,000, deposit 2,000, pickup 1,000 cash gives `am
 
 `expireOverdue()`: `cutoff = startOfEatDay(now) - graceDays`. Select active reservations with `expected_collection_date < cutoff`. Run `_releaseHold(id, expired)` for each (each in its own transaction, so one failure does not block the rest). Returns the count.
 
+Expiry is triggered on app launch (first frame), on every app resume, and when the Holds screen opens. A hold with `expected_collection_date = NULL` is never selected. Expired holds record the release movements under the hold's own `recorded_by`, because expiry can run before anyone signs in.
+
 **`refundDeposit(reservationId, {required OwnerApproval approval, recordedBy})`**
-1. `approval.consume(refundDeposit, now)`.
+1. `approval.verify(refundDeposit, now)`.
 2. `db.transaction`: status must be `cancelled` or `expired` (else `InvalidStateTransitionException`) and `deposit_amount > 0`.
 3. For each positive payment with this `reservation_id` and `sale_id IS NULL`: insert a negative `Payment` (same method, `mpesa_code = null`, `payment_date = now`). Set `deposit_amount = 0`.
+4. After the transaction commits, `approval.consume(refundDeposit, now)`. A failed refund does not spend the approval.
 
 ### 6.4 `CustomerRepository`
 

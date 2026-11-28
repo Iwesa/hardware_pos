@@ -2,13 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_strings.dart';
-import '../../core/constants/validation.dart';
-import '../../core/errors/error_messages.dart';
-import '../../core/utils/phone.dart';
 import '../../data/database/app_database.dart';
-import '../../data/providers.dart';
-import '../../shared/widgets/confirmation_dialog.dart';
 import '../pos/pos_providers.dart';
+import 'customer_form_dialog.dart';
 
 /// Search existing customers or add a new one. Resolves to the chosen customer.
 abstract final class CustomerPicker {
@@ -46,10 +42,7 @@ class _PickerBody extends ConsumerWidget {
             child: OutlinedButton.icon(
               key: const ValueKey('new-customer'),
               onPressed: () async {
-                final created = await showDialog<Customer>(
-                  context: context,
-                  builder: (_) => const _NewCustomerDialog(),
-                );
+                final created = await CustomerFormDialog.show(context);
                 if (created != null && context.mounted) Navigator.of(context).pop(created);
               },
               icon: const Icon(Icons.person_add),
@@ -76,113 +69,6 @@ class _PickerBody extends ConsumerWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _NewCustomerDialog extends ConsumerStatefulWidget {
-  const _NewCustomerDialog();
-
-  @override
-  ConsumerState<_NewCustomerDialog> createState() => _NewCustomerDialogState();
-}
-
-class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _phone = TextEditingController();
-  String? _error;
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _phone.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    final repo = ref.read(customerRepositoryProvider);
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      // Duplicate phone is a warning, not a block (R10.3).
-      final sameNumber = await repo.customersWithPhone(_phone.text);
-      if (sameNumber.isNotEmpty && mounted) {
-        final proceed = await ConfirmationDialog.show(
-          context,
-          title: AppStrings.newCustomer,
-          message: AppStrings.phoneInUse(sameNumber.map((c) => c.name).join(', ')),
-          confirmLabel: AppStrings.saveAnyway,
-        );
-        if (!proceed) {
-          setState(() => _busy = false);
-          return;
-        }
-      }
-      final id = await repo.createCustomer(name: _name.text, phone: _phone.text);
-      final created = await ref.read(appDatabaseProvider).customerDao.byId(id);
-      if (mounted) Navigator.of(context).pop(created);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = describeError(e);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text(AppStrings.newCustomer),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              key: const ValueKey('customer-name'),
-              controller: _name,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: AppStrings.customerNameLabel),
-              validator: (v) {
-                final name = (v ?? '').trim();
-                return name.isEmpty || name.length > Validation.customerNameMaxLength
-                    ? AppStrings.customerNameRule
-                    : null;
-              },
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('customer-phone'),
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: AppStrings.customerPhoneLabel),
-              validator: (v) => KenyanPhone.normalize(v ?? '') == null ? AppStrings.phoneRule : null,
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: const Text(AppStrings.cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('customer-save'),
-          onPressed: _busy ? null : _save,
-          child: const Text(AppStrings.save),
-        ),
-      ],
     );
   }
 }

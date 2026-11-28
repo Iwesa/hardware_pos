@@ -232,7 +232,7 @@ void main() {
     await h.start(seeded: true);
     await h.tap(find.byKey(const ValueKey('profile-staff')));
     await h.typePin('5678');
-    await h.tap(find.text(AppStrings.navSettings));
+    await h.tap(find.byKey(const ValueKey('open-settings')));
 
     expect(find.text(AppStrings.changeMyPin), findsOneWidget);
     expect(find.text(AppStrings.resetStaffPin), findsNothing);

@@ -99,6 +99,37 @@ class ProductDao extends DatabaseAccessor<AppDatabase> with _$ProductDaoMixin {
     );
   }
 
+  /// Holds [quantity] of an active product's available stock (R11.2).
+  /// Returns 0 when there is not enough available stock.
+  Future<int> guardedIncreaseReserved(int productId, StockQty quantity) => customUpdate(
+    'UPDATE products SET reserved_stock = reserved_stock + ?1 '
+    'WHERE id = ?2 AND is_active = 1 AND current_stock - reserved_stock >= ?1',
+    variables: [Variable<int>(quantity.thousandths), Variable<int>(productId)],
+    updates: {products},
+    updateKind: UpdateKind.update,
+  );
+
+  /// Gives held stock back to available stock (cancel or expire).
+  Future<int> releaseReserved(int productId, StockQty quantity) => customUpdate(
+    'UPDATE products SET reserved_stock = reserved_stock - ?1 '
+    'WHERE id = ?2 AND reserved_stock >= ?1',
+    variables: [Variable<int>(quantity.thousandths), Variable<int>(productId)],
+    updates: {products},
+    updateKind: UpdateKind.update,
+  );
+
+  /// Sells held stock: lowers `reserved_stock` and `current_stock` together in
+  /// one statement, so `CHECK (reserved_stock <= current_stock)` only ever
+  /// sees the final values and `available_stock` does not change (R12.8).
+  Future<int> releaseAndSell(int productId, StockQty quantity) => customUpdate(
+    'UPDATE products SET reserved_stock = reserved_stock - ?1, '
+    'current_stock = current_stock - ?1 '
+    'WHERE id = ?2 AND reserved_stock >= ?1 AND current_stock >= ?1',
+    variables: [Variable<int>(quantity.thousandths), Variable<int>(productId)],
+    updates: {products},
+    updateKind: UpdateKind.update,
+  );
+
   /// Adds [delta] (which may be negative) to `current_stock`, refusing any
   /// change that would drop it below `reserved_stock`.
   /// Returns the number of rows changed: 0 means the guard refused.

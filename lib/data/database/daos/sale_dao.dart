@@ -73,7 +73,24 @@ class SaleDao extends DatabaseAccessor<AppDatabase> with _$SaleDaoMixin {
             ..limit(limit))
           .watch();
 
-  /// Open (credit or partial) sales of a customer, oldest first.
+  Stream<List<Sale>> watchOpenSalesForCustomer(int customerId) =>
+      (select(sales)
+            ..where(
+              (s) =>
+                  s.customerId.equals(customerId) &
+                  s.status.isInValues([SaleStatus.credit, SaleStatus.partial]),
+            )
+            ..orderBy([
+              (s) => OrderingTerm.asc(s.saleDate),
+              (s) => OrderingTerm.asc(s.id),
+            ]))
+          .watch();
+
+  Future<Sale?> byReservationId(int reservationId) =>
+      (select(sales)..where((s) => s.reservationId.equals(reservationId))).getSingleOrNull();
+
+  /// Open (credit or partial) sales of a customer, oldest first
+  /// (`ORDER BY sale_date, id`, served by `idx_sales_open_fifo`).
   Future<List<Sale>> openSalesForCustomer(int customerId) =>
       (select(sales)
             ..where(

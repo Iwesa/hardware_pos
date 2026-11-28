@@ -8,6 +8,7 @@ import '../../core/constants/domain_enums.dart';
 import '../../core/utils/eat_clock.dart';
 import '../../core/utils/kes.dart';
 import '../database/app_database.dart';
+import '../repositories/reservation_models.dart';
 import '../repositories/sales_models.dart';
 
 /// Builds shareable sale receipts as plain text and PDF (R18). No printing.
@@ -142,4 +143,74 @@ abstract final class ReceiptBuilder {
 
   /// `receipt_S-20261128-0001.pdf`
   static String pdfFileName(Sale sale) => 'receipt_${sale.saleNumber}.pdf';
+
+  // --- Hold slip (R18.4) ------------------------------------------------------
+
+  static String holdLineDetail(HoldLine line) =>
+      '  ${line.quantity.format()} ${line.unit.label} x ${formatKes(line.agreedUnitPrice)}'
+      ' = ${formatKes(line.lineTotal)}';
+
+  static String buildHoldSlipText(ReservationDetail d) {
+    final r = d.reservation;
+    final buffer = StringBuffer()..writeln(d.shopName);
+    if (d.shopPhone.isNotEmpty) buffer.writeln(AppStrings.receiptPhone(d.shopPhone));
+    buffer
+      ..writeln(AppStrings.holdSlipTitle(r.id))
+      ..writeln(EatTime.formatDateTime(r.reservationDate))
+      ..writeln(AppStrings.receiptServedBy(d.recordedByName))
+      ..writeln(AppStrings.receiptCustomer(d.customer.name, d.customer.phone));
+    final expected = r.expectedCollectionDate;
+    if (expected != null) buffer.writeln(AppStrings.holdCollectBy(EatTime.formatDate(expected)));
+    buffer.writeln(_rule);
+    for (final line in d.lines) {
+      buffer
+        ..writeln(line.productName)
+        ..writeln(holdLineDetail(line));
+    }
+    buffer
+      ..writeln(_rule)
+      ..writeln(AppStrings.receiptTotal(formatKes(d.total)));
+    for (final payment in d.payments) {
+      buffer.writeln(paymentLabel(payment));
+    }
+    buffer
+      ..writeln(AppStrings.holdDepositPaid(formatKes(d.deposit)))
+      ..writeln(AppStrings.holdBalanceExpected(formatKes(d.balanceExpected)))
+      ..writeln(AppStrings.holdStatusLine(AppStrings.reservationStatusLabel(r.status)))
+      ..write(AppStrings.holdPricesLocked);
+    return buffer.toString();
+  }
+
+  static Future<Uint8List> buildHoldSlipPdf(ReservationDetail d, {bool compress = true}) {
+    final doc = pw.Document(
+      compress: compress,
+      title: AppStrings.holdSlipTitle(d.reservation.id),
+      creator: AppStrings.appName,
+    );
+    final lines = buildHoldSlipText(d).split('\n');
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.roll80.copyWith(
+          marginLeft: 4 * PdfPageFormat.mm,
+          marginRight: 4 * PdfPageFormat.mm,
+        ),
+        build: (context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Text(
+              lines.first,
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+            ),
+            for (final line in lines.skip(1))
+              line == _rule ? pw.Divider() : pw.Text(line),
+          ],
+        ),
+      ),
+    );
+    return doc.save();
+  }
+
+  /// `hold_7.pdf`
+  static String holdSlipFileName(Reservation r) => 'hold_${r.id}.pdf';
 }

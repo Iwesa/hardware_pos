@@ -126,22 +126,22 @@ Conventions for every task:
 
 ## Phase 4: Reservations and customer FIFO credit
 
-- [ ] 4.1 Customer DAO and `CustomerRepository`
+- [x] 4.1 Customer DAO and `CustomerRepository`
   - Create and update (phone normalization to `+254...`), `findByPhone`, `watchWithBalances`, `openSalesFifo`, `settleDebt` (design 6.4).
   - _Requirements: R10, R14_
 
-- [ ] 4.2 `customer_repository_test.dart` (mandatory tests T5 and T3 bulk half)
+- [x] 4.2 `customer_repository_test.dart` (mandatory tests T5 and T3 bulk half)
   - **T5**: sales A=1,000 (oldest), B=500, C=2,000. Pay 1,200: A `completed`, B `partial` balance 300, C untouched; allocation rows have `is_bulk_settlement = 1`. Pay 3,500: all `completed`. Pay 3,501: `OverpaymentException(3500, 3501)` and zero rows written. Customer with no open sales: rejected.
   - Order is by `sale_date` then `id`, even when ids are not in date order. Cancelled sales are skipped. Cash settlement works without a code.
   - **T3 (bulk)**: one M-Pesa code is stored on several allocation rows without index violation; the same code a second time is rejected; a code already used by a non-bulk payment is rejected.
   - Phone normalization and validation cases (`0712345678`, `+254712345678`, `254112345678`, bad input).
   - _Requirements: R10, R14, R9.9_
 
-- [ ] 4.3 Reservation DAO and `ReservationRepository`
+- [x] 4.3 Reservation DAO and `ReservationRepository`
   - `createReservation`, `recordDeposit`, `convertToSale`, `cancelReservation`, `expireOverdue`, `refundDeposit` (design 6.3). Add `Sale.reservation_id` link and unique index (already in schema).
   - _Requirements: R11, R12, R13, R2_
 
-- [ ] 4.4 `reservation_repository_test.dart` (mandatory test T4)
+- [x] 4.4 `reservation_repository_test.dart` (mandatory test T4)
   - Hold of 5 bags: `reserved_stock +5`, `available_stock -5`, `reservation_hold` movement, `current_stock` unchanged. Hold beyond available throws `InsufficientStockException` with no rows written. No customer throws `CustomerRequiredException`.
   - Deposit of 2,000 creates one `Payment` with `reservation_id`, `sale_id` null, dated today (appears in that day's cash flow). Deposit above total rejected. Duplicate M-Pesa deposit code rejected.
   - Conversion (total 5,000, deposit 2,000, pickup 1,000 cash): `amount_paid = 3000`, `balance = 2000`, `partial`, exactly 2 payments, deposit row now has `sale_id`, `reserved_stock` and `current_stock` both down by the held quantity, `available_stock` unchanged, one `reservation_release` and one `sale` movement per product, reservation `collected`, `unit_price = agreed_unit_price` even after the selling price changed, `unit_cost_price` is the cost at conversion.
@@ -150,12 +150,12 @@ Conventions for every task:
   - Cancelling a sale that came from a reservation leaves the reservation `collected` and refunds the deposit and pickup.
   - _Requirements: R11, R12, R13, R15.5, R5.7_
 
-- [ ] 4.5 Customer and reservation providers and screens
+- [x] 4.5 Customer and reservation providers and screens
   - Customer list (debt filter), profile with open sales and payments, "Settle debt" screen (single tender, live FIFO preview, allocation summary on success). Reservation list, create screen (customer required, locked prices, optional deposit, expected date), detail screen (add deposit, convert with pickup tenders, cancel, refund via `OwnerPinDialog`). Run `expireOverdue()` on start, resume and list open.
   - Hold slip PDF and text.
   - _Requirements: R10, R11, R12, R13, R14.9, R18.4_
 
-- [ ] 4.6 **Gate 4**: `flutter analyze`, `flutter test` (all earlier tests plus 4.2 and 4.4) pass. Manual check: hold, deposit, convert; settle debt across two sales; overpayment message.
+- [x] 4.6 **Gate 4**: `flutter analyze`, `flutter test` (all earlier tests plus 4.2 and 4.4) pass. Manual check: hold, deposit, convert; settle debt across two sales; overpayment message.
 
 ---
 

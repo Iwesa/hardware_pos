@@ -6,6 +6,7 @@ import 'database/app_database.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/customer_repository.dart';
 import 'repositories/inventory_repository.dart';
+import 'repositories/reservation_repository.dart';
 import 'repositories/sales_repository.dart';
 import 'repositories/settings_repository.dart';
 
@@ -47,6 +48,13 @@ final salesRepositoryProvider = Provider<SalesRepository>(
 
 final customerRepositoryProvider = Provider<CustomerRepository>(
   (ref) => CustomerRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(clockProvider),
+  ),
+);
+
+final reservationRepositoryProvider = Provider<ReservationRepository>(
+  (ref) => ReservationRepository(
     ref.watch(appDatabaseProvider),
     ref.watch(clockProvider),
   ),

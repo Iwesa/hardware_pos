@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_strings.dart';
@@ -14,7 +15,17 @@ class DashboardScreen extends ConsumerWidget {
     final user = ref.watch(sessionProvider).user;
     final shop = ref.watch(shopNameProvider).value ?? AppStrings.appName;
     return Scaffold(
-      appBar: AppBar(title: Text(shop)),
+      appBar: AppBar(
+        title: Text(shop),
+        actions: [
+          IconButton(
+            key: const ValueKey('open-settings'),
+            tooltip: AppStrings.openSettings,
+            icon: const Icon(Icons.settings),
+            onPressed: () => context.push('/settings'),
+          ),
+        ],
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

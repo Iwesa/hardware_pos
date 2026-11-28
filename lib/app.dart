@@ -10,6 +10,9 @@ import 'features/auth/lock_screen.dart';
 import 'features/auth/session.dart';
 import 'features/auth/setup_screen.dart';
 import 'features/auth/splash_screen.dart';
+import 'features/customers/customer_detail_screen.dart';
+import 'features/customers/customers_screen.dart';
+import 'features/customers/settle_debt_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/inventory/inventory_screen.dart';
 import 'features/inventory/movement_history_screen.dart';
@@ -18,6 +21,10 @@ import 'features/inventory/product_form_screen.dart';
 import 'features/pos/cart_screen.dart';
 import 'features/pos/checkout_screen.dart';
 import 'features/pos/pos_screen.dart';
+import 'features/reservations/new_reservation_screen.dart';
+import 'features/reservations/reservation_detail_screen.dart';
+import 'features/reservations/reservation_providers.dart';
+import 'features/reservations/reservations_screen.dart';
 import 'features/sales/sale_detail_screen.dart';
 import 'features/sales/sales_list_screen.dart';
 import 'features/settings/settings_screen.dart';
@@ -30,6 +37,8 @@ abstract final class Routes {
   static const dashboard = '/dashboard';
   static const pos = '/pos';
   static const sales = '/sales';
+  static const reservations = '/reservations';
+  static const customers = '/customers';
   static const inventory = '/inventory';
   static const settings = '/settings';
 }
@@ -100,6 +109,39 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           GoRoute(
+            path: Routes.reservations,
+            builder: (_, _) => const ReservationsScreen(),
+            routes: [
+              GoRoute(path: 'new', builder: (_, _) => const NewReservationScreen()),
+              GoRoute(
+                path: ':id',
+                builder: (_, state) => ReservationDetailScreen(
+                  reservationId: int.parse(state.pathParameters['id']!),
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: Routes.customers,
+            builder: (_, _) => const CustomersScreen(),
+            routes: [
+              GoRoute(
+                path: ':id',
+                builder: (_, state) => CustomerDetailScreen(
+                  customerId: int.parse(state.pathParameters['id']!),
+                ),
+                routes: [
+                  GoRoute(
+                    path: 'settle',
+                    builder: (_, state) => SettleDebtScreen(
+                      customerId: int.parse(state.pathParameters['id']!),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          GoRoute(
             path: Routes.inventory,
             builder: (_, _) => const InventoryScreen(),
             routes: [
@@ -159,6 +201,10 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Expire overdue holds on launch (R13.2).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(holdExpiryProvider)();
+    });
   }
 
   @override
@@ -170,6 +216,8 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     ref.read(sessionProvider.notifier).onLifecycleChanged(state);
+    // And on every resume.
+    if (state == AppLifecycleState.resumed) ref.read(holdExpiryProvider)();
   }
 
   @override
