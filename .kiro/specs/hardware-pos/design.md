@@ -524,12 +524,12 @@ All methods take the session user id as `recordedBy` and an injected `Clock`. `n
 `CheckoutRequest { customerId?, lines[{productId, qty, unitPrice?}], tenders[{method, amount, mpesaCode?, mpesaOverride}], notes?, recordedBy, priceApproval? }`
 
 Pre-transaction (no DB access beyond reads that are repeated inside):
-1. `lines` not empty. Merge duplicate `productId` and price into one line. Every `qty > 0` and respects the fraction rule.
+1. `lines` not empty. Reject a repeated `productId` with `ValidationException` (the cart keeps one line per product, matching `UNIQUE(sale_id, product_id)`). Every `qty > 0`. Sort lines by ascending `productId`.
 
 `db.transaction`:
 1. `now = clock.now()`.
 2. Load each product. Throw `NotFoundException` if missing or inactive.
-3. For each line, `price = line.unitPrice ?? product.sellingPrice`. If any `price != product.sellingPrice`, require `priceApproval` and `consume(priceOverride)`.
+3. For each line, `price = line.unitPrice ?? product.sellingPrice`. If any `price != product.sellingPrice`, require `priceApproval` and `verify(priceOverride)`. The approval is `consume`d only after every other step succeeds, so a failed sale does not spend it.
 4. `lineTotal = qty.priceFor(price)`. `total = sum(lineTotal)`. `total > 0` or throw `ValidationException`.
 5. Validate tenders: each `amount > 0`. `sum(tenders) <= total` else `OverpaymentException`. Compute `paid = sum`, `balance = total - paid`.
 6. If `balance > 0`: `customerId` must be non-null and exist, else `CustomerRequiredException`.
@@ -776,7 +776,7 @@ Legacy providers (`StateProvider`, `StateNotifierProvider`) are not used.
 
 `app.dart` builds `GoRouter` with a `redirect` that sends users to `/setup` when setup is incomplete, to `/lock` when `session.locked` or no user is signed in, and otherwise lets the route through. A `refreshListenable` bridges `sessionProvider` changes. Owner-only routes (`/reports`, `/settings/backup`) redirect Staff to `/dashboard`.
 
-Routes: `/setup`, `/lock`, `/dashboard`, `/pos`, `/pos/checkout`, `/pos/receipt/:saleId`, `/inventory`, `/inventory/:id`, `/inventory/:id/movements`, `/reservations`, `/reservations/new`, `/reservations/:id`, `/customers`, `/customers/:id`, `/customers/:id/settle`, `/reports`, `/settings`, `/settings/backup`.
+Routes: `/setup`, `/lock`, `/dashboard`, `/pos`, `/pos/cart`, `/pos/checkout`, `/sales`, `/sales/:id` (receipt and sale detail), `/inventory`, `/inventory/:id`, `/inventory/:id/movements`, `/reservations`, `/reservations/new`, `/reservations/:id`, `/customers`, `/customers/:id`, `/customers/:id/settle`, `/reports`, `/settings`, `/settings/backup`.
 
 ### 9.3 Shared widgets (`shared/widgets`)
 

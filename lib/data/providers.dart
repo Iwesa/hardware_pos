@@ -4,7 +4,9 @@ import '../core/utils/eat_clock.dart';
 import '../core/utils/pin_hasher.dart';
 import 'database/app_database.dart';
 import 'repositories/auth_repository.dart';
+import 'repositories/customer_repository.dart';
 import 'repositories/inventory_repository.dart';
+import 'repositories/sales_repository.dart';
 import 'repositories/settings_repository.dart';
 
 /// Absolute path of the SQLite file. Overridden in `main()`.
@@ -34,6 +36,20 @@ final authRepositoryProvider = Provider<AuthRepository>(
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(
   (ref) => SettingsRepository(ref.watch(appDatabaseProvider)),
+);
+
+final salesRepositoryProvider = Provider<SalesRepository>(
+  (ref) => SalesRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(clockProvider),
+  ),
+);
+
+final customerRepositoryProvider = Provider<CustomerRepository>(
+  (ref) => CustomerRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(clockProvider),
+  ),
 );
 
 final inventoryRepositoryProvider = Provider<InventoryRepository>(

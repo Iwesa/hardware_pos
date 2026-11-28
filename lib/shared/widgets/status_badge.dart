@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_strings.dart';
+import '../../core/constants/domain_enums.dart';
 import '../../core/theme/status_colors.dart';
 
 /// A small pill showing a state such as "Low stock" or "Inactive".
@@ -27,6 +28,22 @@ class StatusBadge extends StatelessWidget {
       label: AppStrings.inactiveBadge,
       background: colors.cancelled,
       foreground: colors.onCancelled,
+    );
+  }
+
+  factory StatusBadge.sale(BuildContext context, SaleStatus status) {
+    final colors = StatusColors.of(context);
+    final (bg, fg) = switch (status) {
+      SaleStatus.completed => (colors.completed, colors.onCompleted),
+      SaleStatus.partial => (colors.partial, colors.onPartial),
+      SaleStatus.credit => (colors.credit, colors.onCredit),
+      SaleStatus.cancelled => (colors.cancelled, colors.onCancelled),
+    };
+    return StatusBadge(
+      key: ValueKey('sale-status-${status.name}'),
+      label: AppStrings.saleStatusLabel(status),
+      background: bg,
+      foreground: fg,
     );
   }
 

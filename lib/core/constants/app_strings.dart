@@ -198,6 +198,115 @@ abstract final class AppStrings {
     MovementType.reservationRelease => 'Hold released',
   };
 
+  // --- Sales rules ----------------------------------------------------------
+  static const String cartEmpty = 'Add at least one item.';
+  static const String duplicateCartLine =
+      'Each product can appear only once in a sale.';
+  static const String tenderAmountRule = 'Each payment must be more than KES 0.';
+  static const String cashNoCodeRule = 'Cash payments do not take an M-Pesa code.';
+  static const String saleTotalRule = 'The sale total must be more than KES 0.';
+  static const String usedByThisPayment = 'another line of this payment';
+  static String usedBySale(String saleNumber) => 'sale $saleNumber';
+  static String usedByReservation(int id) => 'reservation #$id';
+  static const String entitySale = 'sale';
+  static String saleCancelledReason(String reason) => 'Sale cancelled: $reason';
+  static String refundOfPayment(int paymentId) => 'Refund of payment #$paymentId';
+  static const String customerNameRule =
+      'Enter the customer name (up to 80 characters).';
+
+  // --- POS ------------------------------------------------------------------
+  static const String navSell = 'Sell';
+  static const String posTitle = 'Sell';
+  static const String recentSales = 'Recent sales';
+  static const String viewCart = 'View cart';
+  static String cartSummary(int lines, String total) =>
+      '$lines ${lines == 1 ? 'item' : 'items'} · $total';
+  static const String cartTitle = 'Cart';
+  static const String cartIsEmpty = 'The cart is empty. Tap a product to add it.';
+  static const String checkout = 'Checkout';
+  static const String removeLine = 'Remove';
+  static const String editQuantity = 'Quantity';
+  static const String editPrice = 'Change price';
+  static const String priceLabel = 'Unit price (KES)';
+  static const String priceOverridden = 'Price changed by Owner';
+  static const String clearCart = 'Clear cart';
+  static String lineSummary(String qty, String unit, String price) =>
+      '$qty $unit x $price';
+  static String overAvailable(String available, String unit) =>
+      'Only $available $unit available.';
+  static const String outOfStock = 'Out of stock';
+  static const String fixStockProblems =
+      'Reduce quantities that are more than the stock available.';
+
+  // --- Checkout -------------------------------------------------------------
+  static const String checkoutTitle = 'Checkout';
+  static const String totalLabel = 'Total';
+  static const String customerLabel = 'Customer';
+  static const String noCustomer = 'No customer (walk-in)';
+  static const String chooseCustomer = 'Choose customer';
+  static const String changeCustomer = 'Change';
+  static const String removeCustomer = 'Remove customer';
+  static const String cashTenderedLabel = 'Cash received (KES)';
+  static const String mpesaAmountLabel = 'M-Pesa amount (KES)';
+  static const String mpesaCodeLabel = 'M-Pesa code';
+  static const String mpesaOverrideLabel = 'Bank or paybill transfer (code not 10 characters)';
+  static const String addMpesa = 'Add M-Pesa payment';
+  static const String removeMpesa = 'Remove M-Pesa payment';
+  static const String paidLabel = 'Paid';
+  static const String changeDueLabel = 'Change due';
+  static const String balanceLabel = 'Balance (credit)';
+  static const String completeSale = 'Complete sale';
+  static String mpesaExceedsTotal(String total) =>
+      'M-Pesa payments are more than the total of $total.';
+  static const String creditNeedsCustomer =
+      'Choose a customer to leave a balance on credit.';
+  static const String methodCash = 'Cash';
+  static const String methodMpesa = 'M-Pesa';
+
+  // --- Customers ------------------------------------------------------------
+  static const String searchCustomers = 'Search by name or phone';
+  static const String newCustomer = 'New customer';
+  static const String customerNameLabel = 'Customer name';
+  static const String customerPhoneLabel = 'Phone';
+  static const String noCustomers = 'No customers found.';
+  static String phoneInUse(String names) =>
+      'This phone number is already saved for $names. Save anyway?';
+  static const String saveAnyway = 'Save anyway';
+
+  // --- Receipt and sale detail ----------------------------------------------
+  static const String receiptTitle = 'Receipt';
+  static const String shareText = 'Share text';
+  static const String sharePdf = 'Share PDF';
+  static const String payBalance = 'Record payment';
+  static const String cancelSale = 'Cancel sale';
+  static const String cancelSaleReason = 'Reason for cancelling';
+  static const String saleCancelled = 'Sale cancelled. Stock returned and payments refunded.';
+  static const String paymentRecorded = 'Payment recorded.';
+  static const String paymentMethodLabel = 'Method';
+  static const String amountLabel = 'Amount (KES)';
+  static const String noSales = 'No sales yet.';
+  static String receiptPhone(String phone) => 'Tel: $phone';
+  static String receiptNumber(String number) => 'Receipt $number';
+  static String receiptServedBy(String name) => 'Served by: $name';
+  static String receiptCustomer(String name, String phone) => 'Customer: $name ($phone)';
+  static String receiptTotal(String amount) => 'Total: $amount';
+  static String receiptAmountPaid(String amount) => 'Amount paid: $amount';
+  static String receiptBalanceDue(String amount) => 'Balance due: $amount';
+  static const String receiptTotalLabel = 'Total';
+  static const String receiptAmountPaidLabel = 'Amount paid';
+  static const String receiptBalanceDueLabel = 'Balance due';
+  static const String receiptPaid = 'Paid';
+  static const String receiptRefund = 'Refund';
+  static const String receiptCancelledBanner = '*** CANCELLED ***';
+  static const String receiptThanks = 'Thank you for your business.';
+
+  static String saleStatusLabel(SaleStatus status) => switch (status) {
+    SaleStatus.completed => 'Paid',
+    SaleStatus.partial => 'Part paid',
+    SaleStatus.credit => 'Credit',
+    SaleStatus.cancelled => 'Cancelled',
+  };
+
   // --- Settings -------------------------------------------------------------
   static const String settingsTitle = 'Settings';
   static const String shopProfile = 'Shop';

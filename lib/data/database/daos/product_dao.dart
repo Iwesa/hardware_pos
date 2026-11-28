@@ -71,6 +71,34 @@ class ProductDao extends DatabaseAccessor<AppDatabase> with _$ProductDaoMixin {
   Future<void> updateProduct(int id, ProductsCompanion changes) =>
       (update(products)..where((p) => p.id.equals(id))).write(changes);
 
+  Stream<List<Product>> watchByIds(Iterable<int> ids) {
+    final list = ids.toList();
+    if (list.isEmpty) return Stream.value(const []);
+    return (select(products)..where((p) => p.id.isIn(list))).watch();
+  }
+
+  Future<List<Product>> byIds(Iterable<int> ids) {
+    final list = ids.toList();
+    if (list.isEmpty) return Future.value(const []);
+    return (select(products)..where((p) => p.id.isIn(list))).get();
+  }
+
+  /// Sells [quantity] from an active product's available stock in one
+  /// statement: `current_stock - reserved_stock >= quantity` is checked and
+  /// applied atomically. Returns 0 when there is not enough available stock.
+  Future<int> guardedDecreaseAvailable(int productId, StockQty quantity) {
+    return customUpdate(
+      'UPDATE products SET current_stock = current_stock - ?1 '
+      'WHERE id = ?2 AND is_active = 1 AND current_stock - reserved_stock >= ?1',
+      variables: [
+        Variable<int>(quantity.thousandths),
+        Variable<int>(productId),
+      ],
+      updates: {products},
+      updateKind: UpdateKind.update,
+    );
+  }
+
   /// Adds [delta] (which may be negative) to `current_stock`, refusing any
   /// change that would drop it below `reserved_stock`.
   /// Returns the number of rows changed: 0 means the guard refused.

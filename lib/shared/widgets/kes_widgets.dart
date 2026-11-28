@@ -22,12 +22,16 @@ class KesField extends StatelessWidget {
     required this.controller,
     required this.label,
     this.allowZero = true,
+    this.allowEmpty = false,
     this.errorText,
   });
 
   final TextEditingController controller;
   final String label;
   final bool allowZero;
+
+  /// An empty field is valid and means 0 (optional amounts).
+  final bool allowEmpty;
   final String? errorText;
 
   /// Parses the field. Null when empty, malformed or (unless [allowZero]) zero.
@@ -45,8 +49,10 @@ class KesField extends StatelessWidget {
       decoration: InputDecoration(labelText: label, prefixText: AppStrings.kesPrefix),
       keyboardType: TextInputType.number,
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,]'))],
-      validator: (value) =>
-          parse(value, allowZero: allowZero) == null ? AppStrings.amountRule : null,
+      validator: (value) {
+        if (allowEmpty && (value ?? '').trim().isEmpty) return null;
+        return parse(value, allowZero: allowZero) == null ? AppStrings.amountRule : null;
+      },
     );
   }
 }

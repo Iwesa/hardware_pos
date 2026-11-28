@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/constants/domain_enums.dart';
 import '../../../core/utils/eat_clock.dart';
 import '../app_database.dart';
 import '../tables/sales.dart';
@@ -41,4 +42,48 @@ class SaleDao extends DatabaseAccessor<AppDatabase> with _$SaleDaoMixin {
     final next = last == null ? 1 : sequenceOf(last) + 1;
     return formatSaleNumber(prefix, next);
   }
+
+  Future<int> insertSale(SalesCompanion sale) => into(sales).insert(sale);
+
+  Future<int> insertItem(SaleItemsCompanion item) => into(saleItems).insert(item);
+
+  Future<Sale?> byId(int id) =>
+      (select(sales)..where((s) => s.id.equals(id))).getSingleOrNull();
+
+  Stream<Sale?> watchById(int id) =>
+      (select(sales)..where((s) => s.id.equals(id))).watchSingleOrNull();
+
+  /// Items in ascending product id order (the stock lock order).
+  Future<List<SaleItem>> itemsForSale(int saleId) =>
+      (select(saleItems)
+            ..where((i) => i.saleId.equals(saleId))
+            ..orderBy([(i) => OrderingTerm.asc(i.productId)]))
+          .get();
+
+  Future<void> updateSale(int id, SalesCompanion changes) =>
+      (update(sales)..where((s) => s.id.equals(id))).write(changes);
+
+  /// Newest first.
+  Stream<List<Sale>> watchRecent({int limit = 100}) =>
+      (select(sales)
+            ..orderBy([
+              (s) => OrderingTerm.desc(s.saleDate),
+              (s) => OrderingTerm.desc(s.id),
+            ])
+            ..limit(limit))
+          .watch();
+
+  /// Open (credit or partial) sales of a customer, oldest first.
+  Future<List<Sale>> openSalesForCustomer(int customerId) =>
+      (select(sales)
+            ..where(
+              (s) =>
+                  s.customerId.equals(customerId) &
+                  s.status.isInValues([SaleStatus.credit, SaleStatus.partial]),
+            )
+            ..orderBy([
+              (s) => OrderingTerm.asc(s.saleDate),
+              (s) => OrderingTerm.asc(s.id),
+            ]))
+          .get();
 }

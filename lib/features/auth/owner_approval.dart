@@ -36,6 +36,14 @@ final class OwnerApproval {
   /// Validates and spends the approval. Throws [UnauthorizedPinException] when
   /// it is already used, expired or issued for a different action.
   void consume(OwnerAction expected, DateTime now) {
+    verify(expected, now);
+    _used = true;
+  }
+
+  /// Same checks as [consume] without spending the approval. Repositories call
+  /// this before a transaction and [consume] once every other check passed, so
+  /// a failed sale does not burn the Owner's approval.
+  void verify(OwnerAction expected, DateTime now) {
     if (_used) {
       throw const UnauthorizedPinException(UnauthorizedReason.alreadyUsedApproval);
     }
@@ -45,6 +53,9 @@ final class OwnerApproval {
     if (action != expected) {
       throw const UnauthorizedPinException(UnauthorizedReason.wrongActionApproval);
     }
-    _used = true;
   }
+
+  /// True while the approval could still be used for [expected].
+  bool isValidFor(OwnerAction expected, DateTime now) =>
+      !_used && now.isBefore(expiresAt) && action == expected;
 }

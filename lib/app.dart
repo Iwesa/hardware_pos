@@ -15,6 +15,11 @@ import 'features/inventory/inventory_screen.dart';
 import 'features/inventory/movement_history_screen.dart';
 import 'features/inventory/product_detail_screen.dart';
 import 'features/inventory/product_form_screen.dart';
+import 'features/pos/cart_screen.dart';
+import 'features/pos/checkout_screen.dart';
+import 'features/pos/pos_screen.dart';
+import 'features/sales/sale_detail_screen.dart';
+import 'features/sales/sales_list_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'shared/widgets/app_shell.dart';
 
@@ -23,6 +28,8 @@ abstract final class Routes {
   static const setup = '/setup';
   static const lock = '/lock';
   static const dashboard = '/dashboard';
+  static const pos = '/pos';
+  static const sales = '/sales';
   static const inventory = '/inventory';
   static const settings = '/settings';
 }
@@ -71,6 +78,26 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: Routes.dashboard,
             builder: (_, _) => const DashboardScreen(),
+          ),
+          GoRoute(
+            path: Routes.pos,
+            builder: (_, _) => const PosScreen(),
+            routes: [
+              GoRoute(path: 'cart', builder: (_, _) => const CartScreen()),
+              GoRoute(path: 'checkout', builder: (_, _) => const CheckoutScreen()),
+            ],
+          ),
+          GoRoute(
+            path: Routes.sales,
+            builder: (_, _) => const SalesListScreen(),
+            routes: [
+              GoRoute(
+                path: ':id',
+                builder: (_, state) => SaleDetailScreen(
+                  saleId: int.parse(state.pathParameters['id']!),
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: Routes.inventory,

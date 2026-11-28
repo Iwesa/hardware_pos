@@ -96,12 +96,12 @@ Conventions for every task:
 
 ## Phase 3: POS and split payments
 
-- [ ] 3.1 Sales DAOs and `SalesRepository`
+- [x] 3.1 Sales DAOs and `SalesRepository`
   - `SaleDao`, `PaymentDao`, shared helpers `_applyTenders`, `_insertMovement`, `_recomputeSale`, M-Pesa duplicate check (design 6.8), `SqliteException` to `DuplicateMpesaCodeException` translation.
   - `checkout`, `recordSalePayment`, `cancelSale` (design 6.2).
   - _Requirements: R3, R8, R9, R15_
 
-- [ ] 3.2 `sales_repository_test.dart` (mandatory tests T2 and T3)
+- [x] 3.2 `sales_repository_test.dart` (mandatory tests T2 and T3)
   - **T2**: three-line cart with decimal quantities (for example 2.5 kg x 180, 0.25 bag x 750, 10 pcs x 25 = total 888) paid by Cash 500 plus M-Pesa 388; asserts total, `amount_paid`, `completed`, stock decrements, one `sale` movement per product with `reference_id = saleId`, two `Payment` rows, `recorded_by`, `sale_number` format and daily sequence.
   - Partial sale (needs customer), credit sale (needs customer), credit with no customer throws `CustomerRequiredException` and writes nothing.
   - `unit_cost_price` snapshot unchanged after a later `updateProductPrices`.
@@ -111,16 +111,16 @@ Conventions for every task:
   - `cancelSale`: needs approval; stock returned with `return` movements; negative refund payments inserted; sale excluded from receivables; double cancel rejected.
   - _Requirements: R8, R9, R15, R2_
 
-- [ ] 3.3 POS providers and screens
+- [x] 3.3 POS providers and screens
   - `CartNotifier` (immutable `CartState`, merge lines, price override flow with `OwnerPinDialog`, availability check). POS screen with product picker, cart, checkout screen with tender rows, `MpesaCodeField` (uppercase, override toggle), change-due display, customer picker (required when balance would be above zero).
   - _Requirements: R7, R8.3 to R8.8, R9_
 
-- [ ] 3.4 Receipts and sale detail
+- [x] 3.4 Receipts and sale detail
   - `ReceiptBuilder` text and PDF, receipt preview screen, share with `share_plus`, sale detail with cancel action (reason and `OwnerPinDialog`), pay-balance action.
   - Unit test: receipt text contains sale number, lines, each payment with code, balance due, and a CANCELLED marker when cancelled.
   - _Requirements: R8.11, R8.12, R15, R18.1 to R18.3_
 
-- [ ] 3.5 **Gate 3**: `flutter analyze`, `flutter test` (all earlier tests plus 3.2 and 3.4) pass. Manual check: split-payment sale, credit sale, duplicate code error message.
+- [x] 3.5 **Gate 3**: `flutter analyze`, `flutter test` (all earlier tests plus 3.2 and 3.4) pass. Manual check: split-payment sale, credit sale, duplicate code error message.
 
 ---
 
