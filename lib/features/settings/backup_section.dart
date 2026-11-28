@@ -37,9 +37,18 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
     }
   }
 
+  /// Backup buttons are at least 48 dp tall (R21.6).
+  static const double _buttonHeight = 48;
+
   Future<void> _backup() => _run(() async {
     await ref.read(backupServiceProvider).exportAndShare();
     _snack(AppStrings.backupDone);
+  });
+
+  Future<void> _saveToDevice() => _run(() async {
+    final saved = await ref.read(backupServiceProvider).saveBackupToDevice();
+    // A cancelled "Save as" dialog is not an error: no message.
+    if (saved != null) _snack(AppStrings.backupSaved);
   });
 
   Future<void> _restore() async {
@@ -90,15 +99,39 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
             ),
           ),
         ),
-        ListTile(
-          key: const ValueKey('backup-export'),
-          leading: const Icon(Icons.backup),
-          title: const Text(AppStrings.backupExport),
-          subtitle: Text(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
             last == null ? AppStrings.backupNeverDone : AppStrings.backupLast(EatTime.formatDateTime(last)),
+            key: const ValueKey('backup-last'),
           ),
-          enabled: !_busy,
-          onTap: _backup,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                key: const ValueKey('backup-export'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, _buttonHeight)),
+                onPressed: _busy ? null : _backup,
+                icon: const Icon(Icons.share),
+                label: const Text(AppStrings.backupExport),
+              ),
+              FilledButton.tonalIcon(
+                key: const ValueKey('backup-save'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, _buttonHeight)),
+                onPressed: _busy ? null : _saveToDevice,
+                icon: const Icon(Icons.save_alt),
+                label: const Text(AppStrings.backupSaveToDevice),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text(AppStrings.backupSaveToDeviceHint, style: theme.textTheme.bodySmall),
         ),
         ListTile(
           key: const ValueKey('backup-restore'),

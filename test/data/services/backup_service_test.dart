@@ -1,6 +1,16 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' hide Table;
+import 'package:hardware_pos/core/constants/app_strings.dart';
+import 'package:hardware_pos/core/theme/app_theme.dart';
+import 'package:hardware_pos/data/providers.dart';
+import 'package:hardware_pos/features/auth/session.dart';
+import 'package:hardware_pos/features/pos/pos_providers.dart';
+import 'package:hardware_pos/features/settings/backup_providers.dart';
+import 'package:hardware_pos/features/settings/backup_section.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardware_pos/core/constants/roles.dart';
@@ -33,6 +43,42 @@ class _Share implements ShareService {
 
   @override
   Future<void> shareText(String text, {String? subject}) async {}
+}
+
+/// Stands in for the system "Save as" dialog. Returns [result] (null means
+/// the Owner cancelled) and records what it was asked to save.
+class _FakeSaver {
+  _FakeSaver(this.result, {this.writeTo, this.onCall});
+
+  final Uri? result;
+
+  /// When set, the bytes are written here, as the real dialog would.
+  final File? writeTo;
+
+  /// Runs while the dialog is "open", to inspect the temp snapshot.
+  final void Function()? onCall;
+
+  int calls = 0;
+  String? fileName;
+  String? mimeType;
+  String? dialogTitle;
+  Uint8List? bytes;
+
+  Future<Uri?> call({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    String? dialogTitle,
+  }) async {
+    calls++;
+    this.fileName = fileName;
+    this.bytes = bytes;
+    this.mimeType = mimeType;
+    this.dialogTitle = dialogTitle;
+    onCall?.call();
+    if (result != null && writeTo != null) await writeTo!.writeAsBytes(bytes, flush: true);
+    return result;
+  }
 }
 
 /// File database in WAL mode, as in production.
@@ -120,11 +166,12 @@ void main() {
 
   String inDocs(String name) => '${docs.path}${Platform.pathSeparator}$name';
 
-  BackupService backupFor(AppDatabase db, {ShareService? share}) => BackupService(
+  BackupService backupFor(AppDatabase db, {ShareService? share, BackupFileSaver? saver}) => BackupService(
     db: () => db,
     tempDir: () async => temp,
     clock: clock,
     share: share ?? _Share(),
+    saveFile: saver ?? _FakeSaver(null).call,
   );
 
   group('BackupService', () {
@@ -190,6 +237,88 @@ void main() {
       expect(await file.exists(), isFalse);
       expect(await db.settingsDao.get(SettingKeys.lastBackupAt), clock.now().toIso8601String());
       expect(await backupFor(db).lastBackupAt(), clock.now());
+    });
+
+    group('saveBackupToDevice', () {
+      File tempSnapshot() => File(
+        '${temp.path}${Platform.pathSeparator}backups${Platform.pathSeparator}'
+        '${BackupService.fileNameFor(clock.now())}',
+      );
+
+      test('a successful save writes a verified backup, records last_backup_at and removes the temp file',
+          () async {
+        final saved = File(inDocs('Downloads_backup.sqlite'));
+        var tempExistedDuringSave = false;
+        final saver = _FakeSaver(
+          saved.uri,
+          writeTo: saved,
+          onCall: () => tempExistedDuringSave = tempSnapshot().existsSync(),
+        );
+
+        final result = await backupFor(db, saver: saver.call).saveBackupToDevice();
+
+        expect(result, saved.uri);
+        expect(saver.calls, 1);
+        expect(saver.fileName, 'hardware_pos_backup_20261128_120000.sqlite');
+        expect(saver.mimeType, BackupService.sqliteMimeType);
+        expect(saver.dialogTitle, isNotEmpty);
+        expect(tempExistedDuringSave, isTrue, reason: 'snapshot made in the temp folder first');
+        expect(tempSnapshot().existsSync(), isFalse, reason: 'temp snapshot deleted afterwards');
+
+        expect(await db.settingsDao.get(SettingKeys.lastBackupAt), clock.now().toIso8601String());
+
+        // What reached the device is a complete, healthy backup.
+        final probe = await probeSqliteFile(saved);
+        expect(probe.integrityOk, isTrue);
+        expect(probe.productCount, 1);
+        expect(probe.ownerCount, 1);
+        expect(saver.bytes!.length, saved.lengthSync());
+      });
+
+      test('a cancelled dialog leaves last_backup_at unchanged and removes the temp file', () async {
+        const earlier = '2026-11-01T09:00:00.000Z';
+        await db.settingsDao.put(SettingKeys.lastBackupAt, earlier);
+        final saver = _FakeSaver(null);
+
+        final result = await backupFor(db, saver: saver.call).saveBackupToDevice();
+
+        expect(result, isNull);
+        expect(saver.calls, 1);
+        expect(await db.settingsDao.get(SettingKeys.lastBackupAt), earlier);
+        expect(tempSnapshot().existsSync(), isFalse);
+      });
+
+      test('a cancelled first backup still records nothing', () async {
+        await backupFor(db, saver: _FakeSaver(null).call).saveBackupToDevice();
+        expect(await db.settingsDao.get(SettingKeys.lastBackupAt), isNull);
+      });
+
+      test('a failing dialog removes the temp file and records nothing', () async {
+        Future<Uri?> failing({
+          required String fileName,
+          required Uint8List bytes,
+          required String mimeType,
+          String? dialogTitle,
+        }) async => throw const FileSystemException('storage unavailable');
+
+        await expectLater(
+          backupFor(db, saver: failing).saveBackupToDevice(),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(tempSnapshot().existsSync(), isFalse);
+        expect(await db.settingsDao.get(SettingKeys.lastBackupAt), isNull);
+      });
+
+      test('a backup that fails to write never opens the dialog', () async {
+        await Directory(tempSnapshot().path).create(recursive: true); // blocks VACUUM INTO
+        final saver = _FakeSaver(Uri.file('x'));
+        await expectLater(
+          backupFor(db, saver: saver.call).saveBackupToDevice(),
+          throwsA(isA<BackupIntegrityException>()),
+        );
+        expect(saver.calls, 0);
+        expect(await db.settingsDao.get(SettingKeys.lastBackupAt), isNull);
+      });
     });
 
     test('cleanup deletes stale backups, candidates and shared PDFs but keeps fresh and other files',
@@ -443,4 +572,117 @@ void main() {
       expect(live.isClosed, isFalse, reason: 'the snapshot database is open and usable');
     });
   });
+
+  group('Backup section (widget)', () {
+    late _ScriptedBackupService service;
+
+    Future<void> pumpSection(WidgetTester tester, {DateTime? lastBackup}) async {
+      service = _ScriptedBackupService();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            backupServiceProvider.overrideWithValue(service),
+            lastBackupProvider.overrideWith((ref) => Stream.value(lastBackup)),
+            clockProvider.overrideWithValue(testClock()),
+            sessionProvider.overrideWith(SessionNotifier.new),
+            shareServiceProvider.overrideWithValue(_Share()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(body: SingleChildScrollView(child: BackupSection())),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Finder saveButton() => find.byKey(const ValueKey('backup-save'));
+
+    testWidgets('Save to device sits next to Share backup and is at least 48 dp', (tester) async {
+      await pumpSection(tester);
+      expect(find.text(AppStrings.backupSaveToDevice), findsOneWidget);
+      expect(find.text(AppStrings.backupExport), findsOneWidget);
+      for (final key in ['backup-save', 'backup-export']) {
+        final size = tester.getSize(find.byKey(ValueKey(key)));
+        expect(size.height, greaterThanOrEqualTo(48), reason: key);
+        expect(size.width, greaterThanOrEqualTo(48), reason: key);
+      }
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    });
+
+    testWidgets('a successful save shows the saved message', (tester) async {
+      await pumpSection(tester);
+      service.nextResult = Uri.file('/storage/emulated/0/Download/backup.sqlite');
+      await tester.tap(saveButton());
+      await tester.pump();
+      await tester.pump();
+      expect(service.saveCalls, 1);
+      expect(find.text(AppStrings.backupSaved), findsOneWidget);
+    });
+
+    testWidgets('a cancelled save shows no message', (tester) async {
+      await pumpSection(tester);
+      service.nextResult = null;
+      await tester.tap(saveButton());
+      await tester.pump();
+      await tester.pump();
+      expect(service.saveCalls, 1);
+      expect(find.text(AppStrings.backupSaved), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a failed save shows the error message', (tester) async {
+      await pumpSection(tester);
+      service.nextError = const BackupIntegrityException('the backup could not be written');
+      await tester.tap(saveButton());
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(AppStrings.backupInvalid('the backup could not be written')), findsOneWidget);
+    });
+
+    testWidgets('both buttons are disabled while a save is running', (tester) async {
+      await pumpSection(tester);
+      service.hold = true;
+      await tester.tap(saveButton());
+      await tester.pump();
+      FilledButton button(String key) => tester.widget<FilledButton>(find.byKey(ValueKey(key)));
+      expect(button('backup-save').onPressed, isNull);
+      expect(button('backup-export').onPressed, isNull);
+      service.release();
+      await tester.pump();
+      await tester.pump();
+      expect(button('backup-save').onPressed, isNotNull);
+    });
+  });
+}
+
+/// Backup service whose "Save to device" result is scripted by the test.
+class _ScriptedBackupService extends BackupService {
+  _ScriptedBackupService()
+    : super(
+        db: () => throw UnimplementedError(),
+        tempDir: () async => Directory.systemTemp,
+        clock: testClock(),
+        share: _Share(),
+      );
+
+  Uri? nextResult;
+  Object? nextError;
+  bool hold = false;
+  int saveCalls = 0;
+  Completer<void>? _gate;
+
+  void release() => _gate?.complete();
+
+  @override
+  Future<Uri?> saveBackupToDevice() async {
+    saveCalls++;
+    if (hold) {
+      _gate = Completer<void>();
+      await _gate!.future;
+    }
+    final error = nextError;
+    if (error != null) throw error;
+    return nextResult;
+  }
 }

@@ -9,12 +9,16 @@ import '../../data/services/backup_service.dart';
 import '../../data/services/restore_service.dart';
 import '../pos/pos_providers.dart';
 
+/// The system "Save as" dialog. Tests override it.
+final backupFileSaverProvider = Provider<BackupFileSaver>((ref) => filePickerSaveFile);
+
 final backupServiceProvider = Provider<BackupService>(
   (ref) => BackupService(
     db: () => ref.read(appDatabaseProvider),
     tempDir: ref.watch(tempDirProvider),
     clock: ref.watch(clockProvider),
     share: ref.watch(shareServiceProvider),
+    saveFile: ref.watch(backupFileSaverProvider),
   ),
 );
 

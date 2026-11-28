@@ -453,7 +453,11 @@ abstract final class AppStrings {
 
   // --- Backup and restore ---------------------------------------------------------
   static const String backupSection = 'Backup';
-  static const String backupExport = 'Back up and share';
+  static const String backupExport = 'Share backup';
+  static const String backupSaveToDevice = 'Save to device';
+  static const String backupSaveToDeviceHint = 'Downloads, SD card or USB drive';
+  static const String backupSaveDialogTitle = 'Save Hardware POS backup';
+  static const String backupSaved = 'Backup saved to this device.';
   static const String backupRestore = 'Restore from backup';
   static String backupLast(String when) => 'Last backup: $when';
   static const String backupNeverDone = 'Never backed up';

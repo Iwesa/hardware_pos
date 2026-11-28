@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 
 import '../../core/constants/app_strings.dart';
 import '../../core/errors/domain_exceptions.dart';
@@ -8,6 +11,31 @@ import '../database/daos/settings_dao.dart';
 import 'share_service.dart';
 import 'sqlite_probe.dart';
 
+/// Opens the system "Save as" dialog and writes [bytes]. Returns where the
+/// file was saved, or null when the user cancelled.
+typedef BackupFileSaver =
+    Future<Uri?> Function({
+      required String fileName,
+      required Uint8List bytes,
+      required String mimeType,
+      String? dialogTitle,
+    });
+
+/// The real saver: Android's Storage Access Framework through file_picker.
+/// Works fully offline and needs no storage permission; the user picks
+/// Downloads, a USB drive or an SD card.
+Future<Uri?> filePickerSaveFile({
+  required String fileName,
+  required Uint8List bytes,
+  required String mimeType,
+  String? dialogTitle,
+}) => FilePicker.saveFile(
+  fileName: fileName,
+  bytes: bytes,
+  mimeType: mimeType,
+  dialogTitle: dialogTitle,
+);
+
 /// Single-file backups with `VACUUM INTO` (R19). Never copies the raw
 /// `.sqlite`, `-wal` or `-shm` files.
 class BackupService {
@@ -16,12 +44,16 @@ class BackupService {
     required this._tempDir,
     required this._clock,
     required this._share,
+    this._saveFile = filePickerSaveFile,
   });
 
   final AppDatabase Function() _db;
   final Future<Directory> Function() _tempDir;
   final Clock _clock;
   final ShareService _share;
+  final BackupFileSaver _saveFile;
+
+  static const String sqliteMimeType = 'application/vnd.sqlite3';
 
   static const String backupsFolder = 'backups';
   static const Duration staleAfter = Duration(days: 1);
@@ -61,12 +93,36 @@ class BackupService {
   Future<File> exportAndShare() async {
     final file = await createBackupFile();
     try {
-      await _share.shareFiles([file.path], mimeType: 'application/vnd.sqlite3');
+      await _share.shareFiles([file.path], mimeType: sqliteMimeType);
       await _db().settingsDao.put(SettingKeys.lastBackupAt, _clock.now().toIso8601String());
     } finally {
       if (await file.exists()) await file.delete();
     }
     return file;
+  }
+
+  /// Creates and verifies a backup, then lets the Owner save it to Downloads
+  /// or external storage with the system "Save as" dialog. The temporary
+  /// snapshot is always deleted. `last_backup_at` is recorded only when the
+  /// file was actually saved. Returns where it was saved, or null if the
+  /// Owner cancelled.
+  Future<Uri?> saveBackupToDevice() async {
+    final file = await createBackupFile();
+    try {
+      final bytes = await file.readAsBytes();
+      final saved = await _saveFile(
+        fileName: file.uri.pathSegments.last,
+        bytes: bytes,
+        mimeType: sqliteMimeType,
+        dialogTitle: AppStrings.backupSaveDialogTitle,
+      );
+      if (saved != null) {
+        await _db().settingsDao.put(SettingKeys.lastBackupAt, _clock.now().toIso8601String());
+      }
+      return saved;
+    } finally {
+      if (await file.exists()) await file.delete();
+    }
   }
 
   /// Deletes temporary backups, restore candidates and shared receipt or
