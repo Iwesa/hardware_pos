@@ -104,6 +104,8 @@ class _Pos {
         retry: (_, _) => null,
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
+          // Fixed date: the expected sale numbers are S-20261128-NNNN.
+          clockProvider.overrideWithValue(testClock()),
           pinHasherProvider.overrideWithValue(_fastHasher),
           biometricGatewayProvider.overrideWithValue(_NoBiometrics()),
           shareServiceProvider.overrideWithValue(share),

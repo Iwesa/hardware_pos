@@ -30,6 +30,7 @@ import 'features/sales/sale_detail_screen.dart';
 import 'features/sales/sales_list_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/settings/backup_providers.dart';
+import 'features/settings/restoring_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'shared/widgets/app_shell.dart';
 
@@ -45,6 +46,7 @@ abstract final class Routes {
   static const inventory = '/inventory';
   static const settings = '/settings';
   static const reports = '/reports';
+  static const restoring = '/restoring';
 
   /// Owner only (R17.9, A5). Staff are sent to the dashboard.
   static const ownerOnly = [reports];
@@ -55,7 +57,13 @@ String? appRedirect({
   required bool? setupComplete,
   required SessionState session,
   required String location,
+  bool restoring = false,
 }) {
+  // A restore is replacing the database file: nothing but the static
+  // restoring screen may be shown, so no screen reads the database.
+  if (restoring) {
+    return location == Routes.restoring ? null : Routes.restoring;
+  }
   // Setup state not known yet.
   if (setupComplete == null) {
     return location == Routes.splash ? null : Routes.splash;
@@ -69,7 +77,7 @@ String? appRedirect({
   if (!session.isOwner && Routes.ownerOnly.any(location.startsWith)) {
     return Routes.dashboard;
   }
-  const entryScreens = {Routes.setup, Routes.lock, Routes.splash};
+  const entryScreens = {Routes.setup, Routes.lock, Routes.splash, Routes.restoring};
   return entryScreens.contains(location) ? Routes.dashboard : null;
 }
 
@@ -77,11 +85,13 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(sessionProvider, (_, _) => refresh.value++);
   ref.listen(setupCompleteProvider, (_, _) => refresh.value++);
+  ref.listen(isRestoringDatabaseProvider, (_, _) => refresh.value++);
 
   final router = GoRouter(
     initialLocation: Routes.splash,
     refreshListenable: refresh,
     redirect: (context, state) => appRedirect(
+      restoring: ref.read(isRestoringDatabaseProvider),
       setupComplete: ref.read(setupCompleteProvider).value,
       session: ref.read(sessionProvider),
       location: state.matchedLocation,
@@ -90,6 +100,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashScreen()),
       GoRoute(path: Routes.setup, builder: (_, _) => const SetupScreen()),
       GoRoute(path: Routes.lock, builder: (_, _) => const LockScreen()),
+      GoRoute(path: Routes.restoring, builder: (_, _) => const RestoringScreen()),
       ShellRoute(
         builder: (context, state, child) =>
             AppShell(location: state.uri.path, child: child),
@@ -232,6 +243,8 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // While a restore swaps the database file, nothing may touch it.
+    if (ref.read(isRestoringDatabaseProvider)) return;
     ref.read(sessionProvider.notifier).onLifecycleChanged(state);
     if (state == AppLifecycleState.resumed) {
       // And on every resume.

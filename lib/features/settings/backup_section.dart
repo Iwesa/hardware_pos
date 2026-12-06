@@ -55,10 +55,24 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
     // R20.1: Owner approval before the file picker opens.
     final approval = await OwnerPinDialog.show(context, OwnerAction.restoreBackup);
     if (approval == null || !mounted) return;
-    await _run(() async {
-      final service = ref.read(restoreServiceProvider);
+
+    // This section unmounts when the router switches to the restoring screen
+    // before the swap, so everything used after that point is captured now.
+    // The provider container and the root messenger outlive this widget.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
+    final service = container.read(restoreServiceProvider);
+
+    void show(String message, {Duration duration = const Duration(seconds: 4)}) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message), duration: duration));
+    }
+
+    setState(() => _busy = true);
+    try {
       final session = service.begin(approval);
-      final candidate = await service.prepare(session, ref.read(backupFilePickerProvider));
+      final candidate = await service.prepare(session, container.read(backupFilePickerProvider));
       if (candidate == null || !mounted) return;
 
       final newest = candidate.newestSaleDate;
@@ -74,12 +88,29 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
       );
       if (!ok) return;
 
-      await service.restore(session, candidate);
-      // Everyone signs in again against the restored profiles (R20.8).
-      ref.read(sessionProvider.notifier).signOut();
-      ref.invalidate(setupCompleteProvider);
-      _snack(AppStrings.restoreDone);
-    });
+      await service.restore(
+        session,
+        candidate,
+        beforeSwap: () async {
+          // The router now shows only the static restoring screen, and
+          // everyone signs in again afterwards (R20.8). Every screen reading
+          // the database unmounts; two frames let that finish.
+          container.read(isRestoringDatabaseProvider.notifier).set(true);
+          container.read(sessionProvider.notifier).signOut();
+          await WidgetsBinding.instance.endOfFrame;
+          await WidgetsBinding.instance.endOfFrame;
+        },
+      );
+      container.invalidate(setupCompleteProvider);
+      show(AppStrings.restoreDone);
+    } catch (e) {
+      show(describeError(e));
+    } finally {
+      // Leave the restoring screen (to the lock screen) and clear the
+      // spinner, even after a timeout or a failure.
+      container.read(isRestoringDatabaseProvider.notifier).set(false);
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override

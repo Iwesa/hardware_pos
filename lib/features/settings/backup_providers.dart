@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,8 +32,9 @@ final restoreServiceProvider = Provider<RestoreService>((ref) {
     clock: ref.watch(clockProvider),
     liveDb: () => ref.read(appDatabaseProvider),
     reopen: () async {
-      // Disposing the old provider value calls close() again; that is a
-      // no-op because AppDatabase.close is idempotent.
+      // Only called after the old database is closed and the file swapped.
+      // Invalidating disposes the closed instance (its onDispose close() is a
+      // no-op) and rebuilds every provider that watches the database.
       ref.invalidate(appDatabaseProvider);
       final db = ref.read(appDatabaseProvider);
       await db.customSelect('SELECT 1').get(); // opens and runs migrations
@@ -40,6 +42,19 @@ final restoreServiceProvider = Provider<RestoreService>((ref) {
     },
   );
 });
+
+/// True while a restore replaces the database file. The router then shows
+/// only the static restoring screen, so nothing reads or opens the database.
+class RestoringDatabaseNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool restoring) => state = restoring;
+}
+
+final isRestoringDatabaseProvider = NotifierProvider<RestoringDatabaseNotifier, bool>(
+  RestoringDatabaseNotifier.new,
+);
 
 final lastBackupProvider = StreamProvider<DateTime?>(
   (ref) => ref
@@ -49,19 +64,27 @@ final lastBackupProvider = StreamProvider<DateTime?>(
       .map((raw) => raw == null ? null : DateTime.tryParse(raw)?.toUtc()),
 );
 
-/// Copies the file the user picks into [target]. False when cancelled.
-typedef BackupFilePicker = Future<bool> Function(File target);
-
+/// The system file picker for restore. Tests override it.
 final backupFilePickerProvider = Provider<BackupFilePicker>((ref) {
-  return (target) async {
+  return () async {
     final picked = await FilePicker.pickFile(type: FileType.any);
-    if (picked == null) return false;
-    final sink = target.openWrite();
-    try {
-      await sink.addStream(picked.readAsByteStream());
-    } finally {
-      await sink.close();
-    }
-    return true;
+    if (picked == null) return null;
+    return PickedBackup(name: picked.name, readBytes: () => readPickedBytes(picked));
   };
 });
+
+/// Reads a picked file in one piece.
+///
+/// file_picker 13 has no `withData` option or `bytes` field. On Android it
+/// copies the Storage Access Framework document into the app cache when it is
+/// picked, and [PlatformFile.readAsBytes] reads that copy. If that fails, the
+/// cached copy is read directly from [PlatformFile.path].
+Future<Uint8List> readPickedBytes(PlatformFile picked) async {
+  try {
+    return await picked.readAsBytes();
+  } catch (_) {
+    final path = picked.path;
+    if (path == null) rethrow;
+    return File(path).readAsBytes();
+  }
+}

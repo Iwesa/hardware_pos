@@ -3,6 +3,9 @@ import 'package:hardware_pos/app.dart';
 import 'package:hardware_pos/core/constants/roles.dart';
 import 'package:hardware_pos/data/database/app_database.dart';
 import 'package:hardware_pos/features/auth/session.dart';
+import 'package:hardware_pos/features/settings/restoring_screen.dart';
+import 'package:hardware_pos/core/constants/app_strings.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'helpers/test_db.dart';
 
@@ -77,6 +80,50 @@ void main() {
           Routes.dashboard,
         );
       }
+    });
+  });
+
+  group('restoring', () {
+    final active = SessionState(user: _user(Role.owner));
+
+    test('sends every location to /restoring, ahead of setup and session checks', () {
+      for (final (setup, session) in [
+        (null, signedOut),
+        (false, signedOut),
+        (true, signedOut),
+        (true, active),
+      ]) {
+        for (final location in [Routes.splash, Routes.lock, Routes.settings, '/inventory/3']) {
+          expect(
+            appRedirect(restoring: true, setupComplete: setup, session: session, location: location),
+            Routes.restoring,
+            reason: '$setup $location',
+          );
+        }
+        expect(
+          appRedirect(restoring: true, setupComplete: setup, session: session, location: Routes.restoring),
+          isNull,
+        );
+      }
+    });
+
+    test('after the restore, /restoring leads to the lock screen or the dashboard', () {
+      expect(
+        appRedirect(setupComplete: true, session: signedOut, location: Routes.restoring),
+        Routes.lock,
+      );
+      expect(
+        appRedirect(setupComplete: true, session: active, location: Routes.restoring),
+        Routes.dashboard,
+      );
+    });
+
+    testWidgets('the restoring screen reads no provider at all', (tester) async {
+      // No ProviderScope: reading any provider would throw.
+      await tester.pumpWidget(const MaterialApp(home: RestoringScreen()));
+      expect(find.text(AppStrings.restoreInProgress), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

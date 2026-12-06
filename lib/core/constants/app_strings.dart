@@ -68,7 +68,7 @@ abstract final class AppStrings {
       'This $entity is already $status.';
 
   static String backupInvalid(String reason) =>
-      'This file is not a valid backup: $reason.';
+      'Backup or restore failed: $reason.';
 
   static String notFound(String entity) => '$entity was not found.';
 
@@ -479,6 +479,16 @@ abstract final class AppStrings {
   static const String restoreNoSales = 'no sales';
   static const String restoreReplace = 'Replace data';
   static const String restoreDone = 'Backup restored. Sign in again.';
+  static const String restoreInProgress = 'Restoring backup. Please wait...';
+  static String restoreStalled(String stage) => 'the restore stopped responding while $stage';
+  static const String restoreStageReading = 'reading the backup file';
+  static const String restoreStageChecking = 'checking the backup';
+  static const String restoreStageFlushing = 'saving pending changes';
+  static const String restoreStageClosing = 'closing the current data';
+  static const String restoreStageSafetyCopy = 'saving a safety copy of the current data';
+  static const String restoreStageReplacing = 'replacing the data';
+  static const String restoreStageReopening = 'reopening the restored data';
+  static const String restoreStageRollingBack = 'putting the previous data back';
 
   // --- Settings -------------------------------------------------------------
   static const String settingsTitle = 'Settings';

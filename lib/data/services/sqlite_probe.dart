@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -32,7 +33,8 @@ final class ProbeResult {
 final class ProbeFailure implements Exception {
   const ProbeFailure(this.cause);
 
-  final Object cause;
+  /// A description only, so it can cross isolates.
+  final String cause;
 
   @override
   String toString() => 'ProbeFailure($cause)';
@@ -50,17 +52,34 @@ class _NoMigrations extends QueryExecutorUser {
   Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) async {}
 }
 
-/// Opens [file] with a raw SQLite handle inside `NativeDatabase.setup`, runs
+/// Checks [file] in a background isolate.
+///
+/// `PRAGMA integrity_check` is synchronous SQLite work. On the UI isolate a
+/// large file would freeze the app and also stop any Dart `.timeout()` from
+/// firing until it finished. In its own isolate the UI keeps running and the
+/// caller's timeout works.
+Future<ProbeResult> probeSqliteFile(File file) {
+  final path = file.path;
+  return Isolate.run(() => _probe(path), debugName: 'sqlite-probe');
+}
+
+/// Opens [path] with a raw SQLite handle inside `NativeDatabase.setup`, runs
 /// the checks with `PRAGMA query_only`, then aborts the open on purpose so
-/// Drift never touches the file.
-Future<ProbeResult> probeSqliteFile(File file) async {
+/// Drift never runs migrations or writes the file.
+///
+/// The connection is always closed before this returns: Drift closes the raw
+/// handle when `setup` throws, and `executor.close()` runs in `finally`.
+Future<ProbeResult> _probe(String path) async {
   ProbeResult? result;
-  Object? failure;
+  String? failure;
   final executor = NativeDatabase(
-    file,
+    File(path),
     setup: (raw) {
       try {
         raw.execute('PRAGMA query_only = 1');
+        // This isolate does not get drift_flutter's Android temp folder, and
+        // SQLite cannot use /tmp there, so keep temporary data in memory.
+        raw.execute('PRAGMA temp_store = MEMORY');
         List<String> column(String sql) =>
             [for (final row in raw.select(sql)) '${row.columnAt(0)}'];
         final tables = column("SELECT name FROM sqlite_master WHERE type = 'table'").toSet();
@@ -81,7 +100,7 @@ Future<ProbeResult> probeSqliteFile(File file) async {
               : DateTime.fromMillisecondsSinceEpoch(newest * 1000, isUtc: true),
         );
       } catch (e) {
-        failure = e;
+        failure = '$e';
       }
       throw const _ProbeDone();
     },

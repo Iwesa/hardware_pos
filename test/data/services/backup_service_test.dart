@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart' show XFile;
 import 'package:material_ui/material_ui.dart' hide Table;
 import 'package:hardware_pos/core/constants/app_strings.dart';
 import 'package:hardware_pos/core/theme/app_theme.dart';
@@ -79,6 +81,67 @@ class _FakeSaver {
     if (result != null && writeTo != null) await writeTo!.writeAsBytes(bytes, flush: true);
     return result;
   }
+}
+
+/// A database whose close() never finishes, like a stuck background isolate.
+class _HangingCloseDb extends AppDatabase {
+  _HangingCloseDb() : super(NativeDatabase.memory());
+
+  @override
+  Future<void> close() => Completer<void>().future;
+
+  Future<void> reallyClose() => super.close();
+}
+
+bool _sameBytes(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// A WAL-mode file database whose close() never finishes.
+class _HangingFileDb extends AppDatabase {
+  _HangingFileDb(String path)
+    : super(NativeDatabase(File(path), setup: (raw) => raw.execute('PRAGMA journal_mode = WAL')));
+
+  @override
+  Future<void> close() => Completer<void>().future;
+
+  Future<void> reallyClose() => super.close();
+}
+
+/// A picked file. [failRead] makes readAsBytes fail, as an unreadable SAF
+/// handle would; [noPath] removes the cached file path.
+final class _FakePlatformFile extends PlatformFile {
+  _FakePlatformFile(this._file, {this.failRead = false, this.noPath = false});
+
+  final File _file;
+  final bool failRead;
+  final bool noPath;
+
+  @override
+  String get name => _file.uri.pathSegments.last;
+
+  @override
+  Uri get uri => noPath ? Uri.parse('content://provider/doc/1') : _file.uri;
+
+  @override
+  XFile get xFile => XFile(_file.path);
+
+  @override
+  int? lengthSync() => null;
+
+  @override
+  Future<int?> length() async => _file.lengthSync();
+
+  @override
+  Future<Uint8List> readAsBytes() async =>
+      failRead ? throw const FileSystemException('SAF read failed') : _file.readAsBytes();
+
+  @override
+  Stream<Uint8List> readAsByteStream() => _file.openRead().map(Uint8List.fromList);
 }
 
 /// File database in WAL mode, as in production.
@@ -374,12 +437,18 @@ void main() {
     int reopenCount = 0;
     bool failNextReopen = false;
 
-    RestoreService serviceFor() => RestoreService(
+    RestoreService serviceFor({
+      AppDatabase Function()? liveDb,
+      Duration stageTimeout = const Duration(seconds: 10),
+      Duration closeTimeout = const Duration(seconds: 5),
+    }) => RestoreService(
       databasePath: livePath,
       workDir: () async => temp,
       snapshotDir: () async => Directory(inDocs('pre_restore')),
       clock: clock,
-      liveDb: () => live,
+      liveDb: liveDb ?? () => live,
+      stageTimeout: stageTimeout,
+      closeTimeout: closeTimeout,
       reopen: () async {
         reopenCount++;
         live = _openFileDb(livePath);
@@ -417,10 +486,7 @@ void main() {
     });
 
     Future<RestoreCandidate?> prepare(RestoreService s, RestoreSession session, File from) =>
-        s.prepare(session, (target) async {
-          await from.copy(target.path);
-          return true;
-        });
+        s.prepare(session, () async => PickedBackup(name: 'backup.sqlite', readBytes: from.readAsBytes));
 
     test('begin needs a restoreBackup approval and spends it', () {
       final s = serviceFor();
@@ -445,7 +511,127 @@ void main() {
 
     test('cancelling the picker returns null', () async {
       final s = serviceFor();
-      expect(await s.prepare(s.begin(approval()), (_) async => false), isNull);
+      expect(await s.prepare(s.begin(approval()), () async => null), isNull);
+    });
+
+    test('the picked bytes are written to <tmp>/restore_candidate.sqlite before checking', () async {
+      final s = serviceFor();
+      var reads = 0;
+      final candidate = await s.prepare(
+        s.begin(approval()),
+        () async => PickedBackup(
+          name: 'backup.sqlite',
+          readBytes: () async {
+            reads++;
+            return goodBackup.readAsBytes();
+          },
+        ),
+      );
+      expect(reads, 1);
+      expect(candidate!.file.readAsBytesSync(), goodBackup.readAsBytesSync());
+    });
+
+    test('readPickedBytes reads the picked file, falling back to its cached path', () async {
+      final bytes = goodBackup.readAsBytesSync();
+      expect(await readPickedBytes(_FakePlatformFile(goodBackup)), bytes);
+      expect(
+        await readPickedBytes(_FakePlatformFile(goodBackup, failRead: true)),
+        bytes,
+        reason: 'falls back to File(path)',
+      );
+      await expectLater(
+        readPickedBytes(_FakePlatformFile(goodBackup, failRead: true, noPath: true)),
+        throwsA(isA<FileSystemException>()),
+      );
+    });
+
+    test('a stalled read times out naming the stage and removes the candidate', () async {
+      final s = serviceFor(stageTimeout: const Duration(milliseconds: 200));
+      final never = Completer<Uint8List>();
+      await expectLater(
+        s.prepare(s.begin(approval()), () async => PickedBackup(name: 'x', readBytes: () => never.future)),
+        throwsA(
+          isA<BackupIntegrityException>()
+              .having((e) => e.reason, 'reason', contains(AppStrings.restoreStageReading)),
+        ),
+      );
+      expect(
+        File('${temp.path}${Platform.pathSeparator}${RestoreService.candidateName}').existsSync(),
+        isFalse,
+      );
+      expect(await _productNames(live), ['Live product']);
+    });
+
+    test('a database that will not close stops the restore before any file is touched', () async {
+      final hanging = _HangingCloseDb();
+      addTearDown(hanging.reallyClose);
+      // The service reopens on failure, which replaces `live`; close the
+      // connection from setUp too so Windows releases the file.
+      final original = live;
+      addTearDown(original.close);
+      final s = serviceFor(liveDb: () => hanging, closeTimeout: const Duration(milliseconds: 200));
+      final session = s.begin(approval());
+      final candidate = await prepare(s, session, goodBackup);
+      final liveBytes = File(livePath).readAsBytesSync();
+
+      await expectLater(
+        s.restore(session, candidate!),
+        throwsA(
+          isA<BackupIntegrityException>()
+              .having((e) => e.reason, 'reason', contains(AppStrings.restoreStageClosing)),
+        ),
+      );
+      expect(File(livePath).readAsBytesSync(), liveBytes, reason: 'live file untouched');
+      expect(Directory(inDocs('pre_restore')).existsSync(), isFalse, reason: 'no safety copy made');
+      expect(reopenCount, 1, reason: 'the app is given a working database again');
+    });
+
+    test('a swap that stalls times out naming the stage', () async {
+      final s = RestoreService(
+        databasePath: livePath,
+        workDir: () async => temp,
+        snapshotDir: () async => Directory(inDocs('pre_restore')),
+        clock: clock,
+        liveDb: () => live,
+        // Long enough for the checks to pass under a busy test run; the
+        // reopen below never finishes, so the swap phase must time out.
+        stageTimeout: const Duration(seconds: 2),
+        reopen: () => Completer<AppDatabase>().future, // never opens
+      );
+      final session = s.begin(approval());
+      final candidate = await prepare(s, session, goodBackup);
+      await expectLater(
+        s.restore(session, candidate!),
+        throwsA(
+          isA<BackupIntegrityException>()
+              .having((e) => e.reason, 'reason', contains(AppStrings.restoreStageReopening)),
+        ),
+      );
+    });
+
+    test('beforeSwap runs after the final check and before the database is closed', () async {
+      final s = serviceFor();
+      final session = s.begin(approval());
+      final candidate = await prepare(s, session, goodBackup);
+      final before = live;
+      bool? openDuringHook;
+      await s.restore(session, candidate!, beforeSwap: () async => openDuringHook = !before.isClosed);
+      expect(openDuringHook, isTrue);
+      expect(before.isClosed, isTrue);
+    });
+
+    test('the safety copy is a byte copy of the closed live file, not VACUUM INTO', () async {
+      final s = serviceFor();
+      final session = s.begin(approval());
+      final candidate = await prepare(s, session, goodBackup);
+      await s.restore(session, candidate!);
+      final snap = Directory(inDocs('pre_restore'))
+          .listSync()
+          .whereType<File>()
+          .singleWhere((f) => f.path.endsWith('.sqlite'));
+      final probe = await probeSqliteFile(snap);
+      expect(probe.integrityOk, isTrue);
+      expect(probe.productCount, 1);
     });
 
     group('rejects bad files and leaves live data untouched', () {
@@ -570,6 +756,158 @@ void main() {
       expect(reopenCount, 2, reason: 'one failed attempt, one reopen of the snapshot');
       expect(await _productNames(live), ['Live product']);
       expect(live.isClosed, isFalse, reason: 'the snapshot database is open and usable');
+    });
+  });
+
+  test('openAppDatabase uses a background connection that closes promptly and reopens', () async {
+    final path = inDocs('app.sqlite');
+    final db = openAppDatabase(path);
+    await _seed(db, 'Cement');
+    final tempStore = await db.customSelect('PRAGMA temp_store').getSingle();
+    expect(tempStore.data.values.first, 2, reason: 'temp_store = MEMORY');
+    final journal = await db.customSelect('PRAGMA journal_mode').getSingle();
+    expect(journal.data.values.first, 'wal');
+
+    final sw = Stopwatch()..start();
+    await db.close().timeout(const Duration(seconds: 5));
+    expect(sw.elapsed, lessThan(const Duration(seconds: 2)));
+
+    final again = openAppDatabase(path);
+    addTearDown(again.close);
+    expect(await _productNames(again), ['Cement']);
+  });
+
+  group('RestoreService with the app database (close first, reopen after the swap)', () {
+    late String livePath;
+    late File goodBackup;
+    late Uint8List goodBytes;
+    late AppDatabase current; // what appDatabaseProvider holds
+    late List<String> events;
+    final opened = <AppDatabase>[];
+
+    OwnerApproval approval() => fakeOwnerApproval(OwnerAction.restoreBackup, now: clock.now());
+
+    AppDatabase open() {
+      final db = openAppDatabase(livePath);
+      opened.add(db);
+      return db;
+    }
+
+    /// Mirrors restoreServiceProvider: reopen = invalidate + read.
+    RestoreService serviceFor({Duration closeTimeout = const Duration(seconds: 5)}) => RestoreService(
+      databasePath: livePath,
+      workDir: () async => temp,
+      snapshotDir: () async => Directory(inDocs('pre_restore')),
+      clock: clock,
+      liveDb: () => current,
+      closeTimeout: closeTimeout,
+      reopen: () async {
+        final swapped = File(livePath).existsSync() &&
+            _sameBytes(File(livePath).readAsBytesSync(), goodBytes);
+        events.add(
+          'reopen: old closed ${current.isClosed}, file swapped $swapped, '
+          'wal ${File('$livePath-wal').existsSync()}, shm ${File('$livePath-shm').existsSync()}',
+        );
+        current = open();
+        await current.customSelect('SELECT 1').get();
+        return current;
+      },
+    );
+
+    Future<RestoreCandidate> prepareGood(RestoreService s, RestoreSession session) async =>
+        (await s.prepare(session, () async => PickedBackup(name: 'b.sqlite', readBytes: goodBackup.readAsBytes)))!;
+
+    setUp(() async {
+      events = [];
+      final source = openAppDatabase(inDocs('source.sqlite'));
+      await _seed(source, 'From backup');
+      goodBackup = await (await backupFor(source).createBackupFile()).copy(inDocs('good_backup.sqlite'));
+      goodBytes = goodBackup.readAsBytesSync();
+      await source.close();
+
+      livePath = inDocs('live.sqlite');
+      current = open();
+      await _seed(current, 'Live product');
+    });
+
+    tearDown(() async {
+      for (final db in opened) {
+        await db.close();
+      }
+      opened.clear();
+    });
+
+    test('closes before reopening: the database is reopened only after the file swap', () async {
+      final s = serviceFor();
+      final session = s.begin(approval());
+      final candidate = await prepareGood(s, session);
+      final old = current;
+
+      final restored = await s.restore(
+        session,
+        candidate,
+        beforeSwap: () async => events.add('beforeSwap: old open ${!old.isClosed}'),
+      );
+
+      expect(events, [
+        'beforeSwap: old open true',
+        'reopen: old closed true, file swapped true, wal false, shm false',
+      ]);
+      expect(await _productNames(restored), ['From backup']);
+    });
+
+    test('a stream left paused by Riverpod does not block the close', () async {
+      // An unmounted screen's StreamProvider keeps its drift subscription,
+      // paused. Drift's own close() waited for it forever.
+      final sub = current.select(current.products).watch().listen((_) {});
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      sub.pause();
+
+      final s = serviceFor();
+      final session = s.begin(approval());
+      final candidate = await prepareGood(s, session);
+      final restored = await s.restore(session, candidate).timeout(const Duration(seconds: 8));
+      expect(await _productNames(restored), ['From backup']);
+    });
+
+    test('pending WAL frames are checkpointed into the main file before closing', () async {
+      // A connection whose close never finishes, so only the explicit
+      // checkpoint can have moved the WAL frames into the main file.
+      final hanging = _HangingFileDb(livePath);
+      addTearDown(hanging.reallyClose);
+      await hanging.settingsDao.put('shop_name', 'Written just before restore');
+      expect(File('$livePath-wal').lengthSync(), greaterThan(0));
+      current = hanging;
+
+      final s = serviceFor(closeTimeout: const Duration(milliseconds: 300));
+      final session = s.begin(approval());
+      final candidate = await prepareGood(s, session);
+      await expectLater(
+        s.restore(session, candidate),
+        throwsA(isA<BackupIntegrityException>().having((e) => e.reason, 'reason', contains(AppStrings.restoreStageClosing))),
+      );
+
+      // The main file alone, without any WAL, already holds the write.
+      final mainOnly = File(inDocs('main_only.sqlite'));
+      File(livePath).copySync(mainOnly.path);
+      final check = openAppDatabase(mainOnly.path);
+      addTearDown(check.close);
+      expect(await check.settingsDao.get('shop_name'), 'Written just before restore');
+    });
+
+    test('a close that times out leaves the live file untouched and reopens it', () async {
+      final hanging = _HangingFileDb(livePath);
+      addTearDown(hanging.reallyClose);
+      current = hanging;
+      final s = serviceFor(closeTimeout: const Duration(milliseconds: 300));
+      final session = s.begin(approval());
+      final candidate = await prepareGood(s, session);
+
+      await expectLater(s.restore(session, candidate), throwsA(isA<BackupIntegrityException>()));
+      expect(events.single, startsWith('reopen: old closed false, file swapped false'));
+      expect(await _productNames(current), ['Live product'], reason: 'nothing was swapped');
+      expect(Directory(inDocs('pre_restore')).existsSync(), isFalse);
     });
   });
 

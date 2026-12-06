@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:drift/drift.dart';
-import 'package:drift_flutter/drift_flutter.dart';
+import 'package:drift/native.dart';
 
 import '../../core/constants/domain_enums.dart';
 import '../../core/constants/roles.dart';
@@ -63,11 +66,26 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void>? _closing;
 
-  /// Safe to call more than once. Restore closes the live database itself and
-  /// then invalidates `appDatabaseProvider`, whose `onDispose` calls this
-  /// again; the second call returns the first close instead of closing twice.
+  /// Closes the connection. Safe to call more than once: restore closes the
+  /// database itself and then invalidates `appDatabaseProvider`, whose
+  /// `onDispose` calls this again and gets the first close back.
+  ///
+  /// Drift's own `close()` first waits until every stream listener has
+  /// received its "done" event. Riverpod 3 pauses a `StreamProvider`'s
+  /// subscription when nothing listens to it (an unmounted screen, a hidden
+  /// route), and a paused subscription never receives "done", so drift's
+  /// `close()` never finished. This was the restore hang on Android. Here the
+  /// connection is closed first and the streams are left to finish on their
+  /// own.
   @override
-  Future<void> close() => _closing ??= super.close();
+  Future<void> close() => _closing ??= _closeConnection();
+
+  Future<void> _closeConnection() async {
+    // Starts closing every query stream and stops new ones from running.
+    final streamsClosed = streamQueries.close();
+    await executor.close();
+    unawaited(streamsClosed.catchError((Object _) {}));
+  }
 
   bool get isClosed => _closing != null;
 
@@ -92,19 +110,20 @@ class AppDatabase extends _$AppDatabase {
   );
 }
 
-/// Opens the production database at [databasePath] in WAL mode.
-///
-/// A known path lets backup and restore swap the file safely.
+/// Opens the production database at [databasePath] in WAL mode, on a
+/// background isolate that `close()` shuts down. After `close()` the
+/// connection does not reopen; later queries fail instead of touching the
+/// file. A known path lets backup and restore swap the file safely.
 AppDatabase openAppDatabase(String databasePath) => AppDatabase(
-  driftDatabase(
-    name: 'hardware_pos',
-    native: DriftNativeOptions(
-      databasePath: () async => databasePath,
-      setup: (raw) {
-        raw.execute('PRAGMA journal_mode = WAL');
-        raw.execute('PRAGMA synchronous = FULL');
-        raw.execute('PRAGMA busy_timeout = 5000');
-      },
-    ),
+  NativeDatabase.createInBackground(
+    File(databasePath),
+    setup: (raw) {
+      raw.execute('PRAGMA journal_mode = WAL');
+      raw.execute('PRAGMA synchronous = FULL');
+      raw.execute('PRAGMA busy_timeout = 5000');
+      // drift_flutter used to point SQLite at the app's temp folder; Android
+      // has no usable /tmp, so keep temporary data in memory instead.
+      raw.execute('PRAGMA temp_store = MEMORY');
+    },
   ),
 );
