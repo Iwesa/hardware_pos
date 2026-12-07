@@ -51,6 +51,19 @@ abstract final class EatTime {
   static DateTime endOfDayExclusive(DateTime instant) =>
       startOfDay(instant).add(const Duration(days: 1));
 
+  /// The instant at which the EAT week (Monday to Sunday) containing
+  /// [instant] begins.
+  static DateTime startOfWeek(DateTime instant) {
+    final dayStart = startOfDay(instant);
+    final weekday = toEat(instant).weekday; // Monday = 1
+    return dayStart.subtract(Duration(days: weekday - 1));
+  }
+
+  /// Noon EAT on the EAT calendar day [year]-[month]-[day]. Used for
+  /// backdated entries, so the instant is clearly inside that day.
+  static DateTime noonOf(int year, int month, int day) =>
+      DateTime.utc(year, month, day, 12).subtract(offset);
+
   static DateTime startOfMonth(DateTime instant) {
     final eat = toEat(instant);
     return DateTime.utc(eat.year, eat.month).subtract(offset);

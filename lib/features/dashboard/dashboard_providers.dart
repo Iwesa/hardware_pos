@@ -69,6 +69,16 @@ final todayMarginProvider = StreamProvider<int>((ref) {
   return ref.watch(reportRepositoryProvider).watchMargin(today.from, today.to);
 });
 
+final todayExpensesProvider = StreamProvider<int>((ref) {
+  final today = ref.watch(todayRangeProvider);
+  return ref.watch(reportRepositoryProvider).watchExpensesTotal(today.from, today.to);
+});
+
+final todayNetProfitProvider = StreamProvider<int>((ref) {
+  final today = ref.watch(todayRangeProvider);
+  return ref.watch(reportRepositoryProvider).watchNetProfit(today.from, today.to);
+});
+
 final outstandingCreditProvider = StreamProvider<int>(
   (ref) => ref.watch(reportRepositoryProvider).watchOutstandingCredit(),
 );

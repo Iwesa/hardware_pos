@@ -84,6 +84,27 @@ void main() {
     });
   });
 
+  group('expenses', () {
+    test('expenses are never deleted in code; voiding is the only way to remove one', () {
+      expect(_matches(_dartFiles('lib'), RegExp(r'delete\((\w+\.)?expenses\)|DELETE FROM expenses')), isEmpty);
+    });
+
+    test('expense screens take every label from AppStrings', () {
+      expect(_matches(_dartFiles('lib/features/expenses'), RegExp(r"""Text\(\s*['"]""")), isEmpty);
+    });
+
+    test('every Owner approval is spent after its transaction commits', () {
+      final lines = File('lib/data/repositories/expense_repository.dart').readAsLinesSync();
+      final consumes = [for (final (i, l) in lines.indexed) if (l.contains('approval.consume(')) i];
+      expect(consumes, hasLength(3), reason: 'add category, edit and void');
+      for (final i in consumes) {
+        final before = lines.sublist(0, i).lastIndexWhere((l) => l.contains('_db.transaction('));
+        final closed = lines.sublist(before, i).any((l) => l.trim() == '});');
+        expect(closed, isTrue, reason: 'line ${i + 1} must follow the end of the transaction');
+      }
+    });
+  });
+
   group('6.3 privacy', () {
     test('lib/ has no print, debugPrint or developer.log calls', () {
       expect(

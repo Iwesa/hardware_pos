@@ -39,6 +39,8 @@ Future<AppDatabase> createTestDb() async {
   for (final expected in [
     ...SchemaSql.indexNames,
     ...SchemaSql.triggerNames,
+    ...SchemaSql.v2IndexNames,
+    ...SchemaSql.v2TriggerNames,
   ]) {
     if (!names.contains(expected)) {
       throw StateError('Schema object missing in test database: $expected');

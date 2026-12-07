@@ -137,6 +137,55 @@ abstract final class AppStrings {
   static const String actionRefundDeposit = 'refund this deposit';
   static const String actionRestoreBackup = 'restore a backup';
   static const String actionResetStaffPin = 'reset the Staff PIN';
+  static const String actionAddExpenseCategory = 'add an expense category';
+  static const String actionEditExpense = 'edit this expense';
+  static const String actionVoidExpense = 'void this expense';
+
+  // --- Expenses ---------------------------------------------------------------
+  static const String expensesTitle = 'Expenses';
+  static const String openExpenses = 'Expenses';
+  static const String logExpense = 'Log expense';
+  static const String editExpenseTitle = 'Edit expense';
+  static const String expenseCategoryLabel = 'Category';
+  static const String addExpenseCategory = 'Add category';
+  static const String newCategoryTitle = 'New expense category';
+  static const String categoryNameLabel = 'Category name';
+  static const String expenseAmountLabel = 'Amount (KES)';
+  static const String expenseMethodLabel = 'Paid with';
+  static const String expenseDateLabel = 'Date';
+  static const String expenseNoteLabel = 'Note (optional)';
+  static const String expenseNoteRequiredLabel = 'Note (required for Other)';
+  static const String periodToday = 'Today';
+  static const String periodThisWeek = 'This week';
+  static const String periodThisMonth = 'This month';
+  static const String allCategories = 'All';
+  static const String showVoided = 'Show voided';
+  static const String noExpenses = 'No expenses in this period.';
+  static const String voidedBadge = 'VOIDED';
+  static const String expenseSaved = 'Expense saved.';
+  static const String expenseUpdated = 'Expense updated.';
+  static const String expenseVoided = 'Expense voided.';
+  static const String categoryAdded = 'Category added.';
+  static const String voidExpense = 'Void expense';
+  static const String voidExpenseMessage =
+      'The expense stays in the history but no longer counts in cash or profit.';
+  static const String editExpense = 'Edit expense';
+  static const String expenseActionsTitle = 'Expense';
+  static const String expenseOwnerOnlyNote = 'Editing and voiding need the Owner PIN.';
+  static String expensesTotal(String amount) => 'Total: $amount';
+  static String expenseRecordedBy(String name) => 'Recorded by $name';
+  static String expenseVoidedBy(String name) => 'Voided by $name';
+  static const String expensesToday = "Today's expenses";
+  static const String netProfitToday = 'Net profit today';
+  static const String entityExpense = 'expense';
+  static const String entityExpenseCategory = 'expense category';
+  static const String expenseAmountRule = 'Enter an amount above KES 0.';
+  static const String expenseFutureDateRule = 'The date cannot be after today.';
+  static const String expenseNoteRequired = 'Add a note saying what this expense was for.';
+  static const String expenseNoteTooLong = 'Keep the note under 200 characters.';
+  static const String expenseCategoryNameRule = 'Enter a category name (up to 40 characters).';
+  static const String expenseCategoryTaken = 'A category with this name already exists.';
+  static const String chooseCategory = 'Choose a category.';
 
   // --- Dashboard ------------------------------------------------------------
   static const String dashboardTitle = 'Dashboard';
@@ -398,7 +447,7 @@ abstract final class AppStrings {
   };
 
   // --- Dashboard (Phase 5) ------------------------------------------------------
-  static const String takingsToday = "Today's takings";
+  static const String takingsToday = "Today's net money (after expenses)";
   static const String takingsCash = 'Cash';
   static const String takingsMpesa = 'M-Pesa';
   static const String takingsTotal = 'Total';
@@ -443,6 +492,16 @@ abstract final class AppStrings {
   static const String colTotal = 'Total';
   static const String colPaid = 'Paid';
   static const String colBalance = 'Balance';
+  static const String colExpenses = 'Expenses';
+  static const String colTotalExpenses = 'Total expenses';
+  static const String colNetProfit = 'Net profit';
+  static const String colNetCash = 'Net money after expenses';
+  static const String colCategory = 'Category';
+  static const String colMethod = 'Method';
+  static const String colAmount = 'Amount';
+  static const String colNote = 'Note';
+  static const String colRecordedBy = 'Recorded by';
+  static const String expensesSection = 'Expenses';
 
   /// Period credit metric: what is still unpaid now on sales made in the
   /// period, not all credit given or all debt outstanding.

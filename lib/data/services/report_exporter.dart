@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../core/constants/app_strings.dart';
+import '../../core/constants/domain_enums.dart';
 import '../../core/utils/csv_writer.dart';
 import '../../core/utils/eat_clock.dart';
 import '../../core/utils/kes.dart';
@@ -22,10 +23,24 @@ abstract final class ReportExporter {
     AppStrings.colCashIn,
     AppStrings.colMpesaIn,
     AppStrings.colNetIn,
+    AppStrings.colExpenses,
+    AppStrings.colNetProfit,
   ];
 
   static List<Object?> _dayCells(ReportDay d) =>
-      [d.day, d.salesCount, d.revenue, d.cogs, d.margin, d.cashIn, d.mpesaIn, d.netIn];
+      [d.day, d.salesCount, d.revenue, d.cogs, d.margin, d.cashIn, d.mpesaIn, d.netIn, d.expenses, d.netProfit];
+
+  static const List<String> expenseHeader = [
+    AppStrings.colDate,
+    AppStrings.colCategory,
+    AppStrings.colMethod,
+    AppStrings.colAmount,
+    AppStrings.colNote,
+    AppStrings.colRecordedBy,
+  ];
+
+  static String _method(PaymentMethod m) =>
+      m == PaymentMethod.cash ? AppStrings.methodCash : AppStrings.methodMpesa;
 
   static String toCsv(PeriodReport r) {
     final rows = <List<Object?>>[
@@ -38,6 +53,9 @@ abstract final class ReportExporter {
       [AppStrings.colCashIn, r.cashIn],
       [AppStrings.colMpesaIn, r.mpesaIn],
       [AppStrings.colNetIn, r.netIn],
+      [AppStrings.colTotalExpenses, r.totalExpenses],
+      [AppStrings.colNetCash, r.netCash],
+      [AppStrings.colNetProfit, r.netProfit],
       [AppStrings.unpaidCreditLabel, r.unpaidCredit],
       [],
       dayHeader,
@@ -59,6 +77,18 @@ abstract final class ReportExporter {
           s.totalAmount,
           s.amountPaid,
           s.balance,
+        ],
+      [],
+      [AppStrings.expensesSection],
+      expenseHeader,
+      for (final e in r.expenses)
+        [
+          EatTime.formatDateTime(e.expense.expenseDate),
+          e.categoryName,
+          _method(e.expense.paymentMethod),
+          e.expense.amount,
+          e.expense.note,
+          e.recordedByName,
         ],
     ];
     return CsvWriter.table(rows);
@@ -94,6 +124,9 @@ abstract final class ReportExporter {
           summaryRow(AppStrings.colCashIn, r.cashIn),
           summaryRow(AppStrings.colMpesaIn, r.mpesaIn),
           summaryRow(AppStrings.colNetIn, r.netIn),
+          summaryRow(AppStrings.colTotalExpenses, r.totalExpenses),
+          summaryRow(AppStrings.colNetCash, r.netCash),
+          summaryRow(AppStrings.colNetProfit, r.netProfit),
           summaryRow(AppStrings.unpaidCreditLabel, r.unpaidCredit),
           if (r.days.isNotEmpty) ...[
             pw.SizedBox(height: 16),
@@ -104,7 +137,8 @@ abstract final class ReportExporter {
                   [
                     d.day,
                     '${d.salesCount}',
-                    for (final v in [d.revenue, d.cogs, d.margin, d.cashIn, d.mpesaIn, d.netIn]) formatKes(v),
+                    for (final v in [d.revenue, d.cogs, d.margin, d.cashIn, d.mpesaIn, d.netIn, d.expenses, d.netProfit])
+                      formatKes(v),
                   ],
               ],
               cellStyle: const pw.TextStyle(fontSize: 8),
@@ -129,6 +163,27 @@ abstract final class ReportExporter {
                     AppStrings.saleStatusLabel(s.status),
                     formatKes(s.totalAmount),
                     formatKes(s.balance),
+                  ],
+              ],
+              cellStyle: const pw.TextStyle(fontSize: 8),
+              headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+            ),
+          ],
+          if (r.expenses.isNotEmpty) ...[
+            pw.SizedBox(height: 16),
+            pw.Text(AppStrings.expensesSection, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 4),
+            pw.TableHelper.fromTextArray(
+              headers: expenseHeader,
+              data: [
+                for (final e in r.expenses)
+                  [
+                    EatTime.formatDateTime(e.expense.expenseDate),
+                    e.categoryName,
+                    _method(e.expense.paymentMethod),
+                    formatKes(e.expense.amount),
+                    e.expense.note,
+                    e.recordedByName,
                   ],
               ],
               cellStyle: const pw.TextStyle(fontSize: 8),

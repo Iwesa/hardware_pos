@@ -9,6 +9,9 @@ enum OwnerAction {
   refundDeposit,
   restoreBackup,
   resetStaffPin,
+  addExpenseCategory,
+  editExpense,
+  voidExpense,
 }
 
 /// A single-use, short-lived token issued after the Owner PIN is verified.

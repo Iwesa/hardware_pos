@@ -28,3 +28,5 @@ enum SaleStatus { completed, partial, credit, cancelled }
 enum ReservationStatus { active, collected, cancelled, expired }
 
 enum PaymentMethod { cash, mpesa }
+
+enum ExpenseStatus { active, voided }

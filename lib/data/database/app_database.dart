@@ -13,6 +13,7 @@ import 'converters/stock_qty_converter.dart';
 import 'daos/auth_dao.dart';
 import 'daos/customer_dao.dart';
 import 'daos/dashboard_dao.dart';
+import 'daos/expense_dao.dart';
 import 'daos/movement_dao.dart';
 import 'daos/payment_dao.dart';
 import 'daos/product_dao.dart';
@@ -23,6 +24,7 @@ import 'daos/settings_dao.dart';
 import 'schema_sql.dart';
 import 'tables/app_settings.dart';
 import 'tables/customers.dart';
+import 'tables/expenses.dart';
 import 'tables/payments.dart';
 import 'tables/products.dart';
 import 'tables/reservations.dart';
@@ -44,6 +46,8 @@ part 'app_database.g.dart';
     Reservations,
     ReservationItems,
     Payments,
+    ExpenseCategories,
+    Expenses,
   ],
   daos: [
     AuthDao,
@@ -56,13 +60,15 @@ part 'app_database.g.dart';
     PaymentDao,
     DashboardDao,
     ReportDao,
+    ExpenseDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   /// Tests: `AppDatabase(NativeDatabase.memory())`.
   AppDatabase(super.executor);
 
-  static const int currentSchemaVersion = 1;
+  /// v1: Phases 1 to 6. v2: expense categories and expenses.
+  static const int currentSchemaVersion = 2;
 
   Future<void>? _closing;
 
@@ -89,6 +95,19 @@ class AppDatabase extends _$AppDatabase {
 
   bool get isClosed => _closing != null;
 
+  /// Inserts the default categories that are missing (by name, any case).
+  Future<void> _seedExpenseCategories() async {
+    final now = DateTime.now().toUtc();
+    for (final name in SchemaSql.defaultExpenseCategories) {
+      await customStatement(
+        'INSERT INTO expense_categories (name, is_default, created_at) '
+        'SELECT ?1, 1, ?2 WHERE NOT EXISTS '
+        '(SELECT 1 FROM expense_categories WHERE name = ?1 COLLATE NOCASE)',
+        [name, now.millisecondsSinceEpoch ~/ 1000],
+      );
+    }
+  }
+
   @override
   int get schemaVersion => currentSchemaVersion;
 
@@ -96,12 +115,23 @@ class AppDatabase extends _$AppDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
-      for (final statement in SchemaSql.indexesAndTriggers) {
+      for (final statement in [...SchemaSql.indexesAndTriggers, ...SchemaSql.v2Statements]) {
         await customStatement(statement);
       }
+      await _seedExpenseCategories();
     },
     onUpgrade: (m, from, to) async {
-      // No upgrades yet. Each future step is explicit and tested.
+      // Each step is explicit and tested. Drift runs this in one transaction,
+      // so a failed upgrade leaves the v1 data untouched.
+      if (from < 2) {
+        // v2: expenses. Restored v1 backups come through here too.
+        await m.createTable(expenseCategories);
+        await m.createTable(expenses);
+        for (final statement in SchemaSql.v2Statements) {
+          await customStatement(statement);
+        }
+        await _seedExpenseCategories();
+      }
     },
     beforeOpen: (details) async {
       // Cannot be changed inside a transaction, so it is set here.

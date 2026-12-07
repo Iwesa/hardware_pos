@@ -34,6 +34,22 @@ class ReportDao extends DatabaseAccessor<AppDatabase> with _$ReportDaoMixin {
 
   static const int _offset = EatTime.offsetSeconds;
 
+  /// Active expenses per EAT day (21:00 UTC boundary), using
+  /// `idx_expenses_date_status`.
+  static const String expensesByDaySql =
+      "SELECT date(expense_date + $_offset, 'unixepoch') AS day, SUM(amount) AS total "
+      "FROM expenses WHERE status = 'active' AND expense_date >= ?1 AND expense_date < ?2 "
+      'GROUP BY day ORDER BY day';
+
+  Future<List<({String day, int total})>> expensesByDay(DateTime from, DateTime to) async {
+    final rows = await customSelect(
+      expensesByDaySql,
+      variables: [Variable<DateTime>(from), Variable<DateTime>(to)],
+      readsFrom: {attachedDatabase.expenses},
+    ).get();
+    return [for (final r in rows) (day: r.read<String>('day'), total: r.read<int>('total'))];
+  }
+
   /// Range on `sale_date` uses `idx_sales_sale_date`; items join through
   /// `idx_sale_items_sale`.
   static const String salesByDaySql =

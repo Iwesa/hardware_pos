@@ -111,4 +111,32 @@ void main() {
     await _checkScreen(tester, 'settings');
     semantics.dispose();
   });
+
+  testWidgets('expenses list, log form and actions at 1.3x text on a 360 dp phone', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.platformDispatcher.textScaleFactorTestValue = _textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final h = AppHarness(tester);
+    await h.start(physicalSize: _phone, devicePixelRatio: _dpr);
+    await h.signInStaff();
+    await h.tap(find.byKey(const ValueKey('open-expenses')));
+    await _checkScreen(tester, 'empty expenses list');
+
+    await h.tap(find.byKey(const ValueKey('log-expense')));
+    await _checkScreen(tester, 'log expense form');
+    await h.tap(find.byKey(const ValueKey('expense-category')));
+    await h.tap(find.text('Other').last);
+    await h.enter(find.byKey(const ValueKey('expense-amount')), '1250000');
+    await h.enter(find.byKey(const ValueKey('expense-note')), 'Night watchman, December, Kariobangi branch store');
+    await _checkScreen(tester, 'log expense form filled');
+    await h.tap(find.byKey(const ValueKey('expense-save')));
+    await _checkScreen(tester, 'expenses list with a long note');
+
+    await h.tap(find.byKey(const ValueKey('expense-1')));
+    await _checkScreen(tester, 'expense actions');
+    await h.tap(find.byKey(const ValueKey('expense-action-edit')));
+    await _checkScreen(tester, 'edit expense form');
+    semantics.dispose();
+  });
 }

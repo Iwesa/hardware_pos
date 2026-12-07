@@ -214,3 +214,17 @@ Conventions for every task:
   - _Requirements: all_
 
 - [x] 6.5 **Final gate**: `flutter analyze`, full `flutter test`, and the five mandatory test groups (T1 to T5) pass.
+
+## Phase 7: Expense tracking (schema v2)
+
+- [x] 7.1 Schema v2: `expense_categories` and `expenses`
+  - `schemaVersion` 2. `onCreate` and `onUpgrade` (from 1) create both tables, `idx_expenses_date_status`, `ux_expense_categories_name` (NOCASE), `trg_expenses_no_delete`, and seed Transport, Food, Electricity, Transaction Cost, Other. Restore accepts `user_version` 1 or 2 and checks the tables required for that version.
+- [x] 7.2 `ExpenseDao` and `ExpenseRepository`
+  - Categories (trimmed, case-insensitive unique, Owner PIN). Log (amount > 0, cash or M-Pesa, not after today in EAT, note required for Other). Edit and void with single-use Owner approvals spent after commit. Expenses are voided, never deleted.
+- [x] 7.3 Dashboard and reports
+  - Net cash and net M-Pesa after today's active expenses; today's expenses tile (both roles); net profit tile (Owner only, as margin). Reports, CSV and PDF: total expenses, net money after expenses, net profit, per-day expense column and an itemised expenses section.
+- [x] 7.4 `/expenses` screen and form
+  - Today / This week / This month, category chips, show voided; log form with Owner-PIN `+ Add category`; tap an active expense to edit or void with the Owner PIN.
+- [x] 7.5 Tests
+  - `expense_repository_test.dart` (incl. v1 to v2 migration and v1 restore validation), expense cases in `report_repository_test.dart` and `report_exporter_test.dart`, `expenses_flow_test.dart`, 1.3x text and 48 dp check in `accessibility_test.dart`, static audits in `architecture_test.dart`.
+- [x] 7.6 Manual check on a device: log a cash and an M-Pesa expense, see net cash and net profit drop; edit and void with the Owner PIN; restore a v1 backup and confirm the default categories appear.

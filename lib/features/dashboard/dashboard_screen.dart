@@ -40,6 +40,12 @@ class DashboardScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(shop),
         actions: [
+          IconButton(
+            key: const ValueKey('open-expenses'),
+            tooltip: AppStrings.openExpenses,
+            icon: const Icon(Icons.receipt_long),
+            onPressed: () => context.push('/expenses'),
+          ),
           if (isOwner)
             IconButton(
               key: const ValueKey('open-reports'),
@@ -108,6 +114,20 @@ class DashboardScreen extends ConsumerWidget {
                   id: 'tile-margin',
                   label: AppStrings.marginToday,
                   value: _kes(ref.watch(todayMarginProvider)),
+                ),
+              _Tile(
+                id: 'tile-expenses',
+                label: AppStrings.expensesToday,
+                value: _kes(ref.watch(todayExpensesProvider)),
+                onTap: () => context.push('/expenses'),
+              ),
+              // Net profit reveals margin, which is Owner only (R16.6).
+              if (isOwner)
+                _Tile(
+                  id: 'tile-net-profit',
+                  label: AppStrings.netProfitToday,
+                  value: _kes(ref.watch(todayNetProfitProvider)),
+                  onTap: () => context.push('/expenses'),
                 ),
               _Tile(
                 id: 'tile-credit',

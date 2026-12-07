@@ -152,7 +152,8 @@ class RestoreService {
     if (probe.userVersion < 1) {
       throw const BackupIntegrityException(AppStrings.backupNotSqlite);
     }
-    final missing = SchemaSql.tableNames.where((t) => !probe.tables.contains(t));
+    // A v1 backup has no expense tables; they are added when it is reopened.
+    final missing = SchemaSql.requiredTables(probe.userVersion).where((t) => !probe.tables.contains(t));
     if (missing.isNotEmpty) {
       throw BackupIntegrityException(AppStrings.backupMissingTables(missing.join(', ')));
     }

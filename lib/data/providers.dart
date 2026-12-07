@@ -8,6 +8,7 @@ import '../core/utils/pin_hasher.dart';
 import 'database/app_database.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/customer_repository.dart';
+import 'repositories/expense_repository.dart';
 import 'repositories/inventory_repository.dart';
 import 'repositories/report_repository.dart';
 import 'repositories/reservation_repository.dart';
@@ -37,6 +38,10 @@ final tempDirProvider = Provider<Future<Directory> Function()>((ref) => getTempo
 /// App documents directory (database and pre-restore snapshots).
 final documentsDirProvider = Provider<Future<Directory> Function()>(
   (ref) => getApplicationDocumentsDirectory,
+);
+
+final expenseRepositoryProvider = Provider<ExpenseRepository>(
+  (ref) => ExpenseRepository(ref.watch(appDatabaseProvider), ref.watch(clockProvider)),
 );
 
 final reportRepositoryProvider = Provider<ReportRepository>(

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../app_database.dart';
+import '../tables/expenses.dart';
 import '../tables/payments.dart';
 import '../tables/products.dart';
 import '../tables/reservations.dart';
@@ -8,31 +9,78 @@ import '../tables/sales.dart';
 
 part 'dashboard_dao.g.dart';
 
-/// Net money received in a period, split by method. Refunds are negative.
+/// Money in and out in a period, split by method. Payments are net of
+/// refunds; expenses are active ones only.
 final class Takings {
-  const Takings({required this.cash, required this.mpesa});
+  const Takings({
+    required this.cashIn,
+    required this.mpesaIn,
+    this.cashExpenses = 0,
+    this.mpesaExpenses = 0,
+  });
 
-  final int cash;
-  final int mpesa;
+  final int cashIn;
+  final int mpesaIn;
+  final int cashExpenses;
+  final int mpesaExpenses;
 
+  /// Net cash: cash received minus cash expenses.
+  int get cash => cashIn - cashExpenses;
+
+  /// Net M-Pesa: M-Pesa received minus M-Pesa expenses.
+  int get mpesa => mpesaIn - mpesaExpenses;
+  int get expenses => cashExpenses + mpesaExpenses;
   int get total => cash + mpesa;
 }
 
 /// Live dashboard figures (R16). Every stream lists, in `readsFrom`, each
 /// table its SQL reads, so Drift re-runs it after any commit touching them.
-@DriftAccessor(tables: [Sales, SaleItems, Payments, Products, Reservations])
+@DriftAccessor(tables: [Sales, SaleItems, Payments, Products, Reservations, Expenses])
 class DashboardDao extends DatabaseAccessor<AppDatabase> with _$DashboardDaoMixin {
   DashboardDao(super.attachedDatabase);
 
-  /// Net cash flow by method dated in `[from, to)` (R16.1, R16.4).
+  static const String _activeExpensesIn =
+      "FROM expenses WHERE status = 'active' AND expense_date >= ?1 AND expense_date < ?2";
+
+  static const String _marginSql =
+      'SELECT COALESCE(SUM(si.line_total - (si.quantity * si.unit_cost_price + 500) / 1000), 0) '
+      'FROM sales s JOIN sale_items si ON si.sale_id = s.id '
+      "WHERE s.status <> 'cancelled' AND s.sale_date >= ?1 AND s.sale_date < ?2";
+
+  /// Net cash flow by method dated in `[from, to)` (R16.1, R16.4), minus
+  /// active expenses paid by the same method.
   Stream<Takings> watchTakings(DateTime from, DateTime to) => customSelect(
     'SELECT '
-    "COALESCE(SUM(CASE WHEN method = 'cash' THEN amount END), 0) AS cash, "
-    "COALESCE(SUM(CASE WHEN method = 'mpesa' THEN amount END), 0) AS mpesa "
-    'FROM payments WHERE payment_date >= ?1 AND payment_date < ?2',
+    "(SELECT COALESCE(SUM(amount), 0) FROM payments WHERE method = 'cash' "
+    'AND payment_date >= ?1 AND payment_date < ?2) AS cash_in, '
+    "(SELECT COALESCE(SUM(amount), 0) FROM payments WHERE method = 'mpesa' "
+    'AND payment_date >= ?1 AND payment_date < ?2) AS mpesa_in, '
+    "(SELECT COALESCE(SUM(amount), 0) $_activeExpensesIn AND payment_method = 'cash') AS cash_out, "
+    "(SELECT COALESCE(SUM(amount), 0) $_activeExpensesIn AND payment_method = 'mpesa') AS mpesa_out",
     variables: [Variable<DateTime>(from), Variable<DateTime>(to)],
-    readsFrom: {payments},
-  ).watchSingle().map((r) => Takings(cash: r.read<int>('cash'), mpesa: r.read<int>('mpesa')));
+    readsFrom: {payments, expenses},
+  ).watchSingle().map(
+    (r) => Takings(
+      cashIn: r.read<int>('cash_in'),
+      mpesaIn: r.read<int>('mpesa_in'),
+      cashExpenses: r.read<int>('cash_out'),
+      mpesaExpenses: r.read<int>('mpesa_out'),
+    ),
+  );
+
+  /// Active expenses dated in `[from, to)`.
+  Stream<int> watchExpensesTotal(DateTime from, DateTime to) => customSelect(
+    'SELECT COALESCE(SUM(amount), 0) AS v $_activeExpensesIn',
+    variables: [Variable<DateTime>(from), Variable<DateTime>(to)],
+    readsFrom: {expenses},
+  ).watchSingle().map((r) => r.read<int>('v'));
+
+  /// Gross margin minus active expenses, both dated in `[from, to)`.
+  Stream<int> watchNetProfit(DateTime from, DateTime to) => customSelect(
+    'SELECT ($_marginSql) - (SELECT COALESCE(SUM(amount), 0) $_activeExpensesIn) AS v',
+    variables: [Variable<DateTime>(from), Variable<DateTime>(to)],
+    readsFrom: {sales, saleItems, expenses},
+  ).watchSingle().map((r) => r.read<int>('v'));
 
   /// Value of non-cancelled sales dated in `[from, to)`.
   Stream<int> watchSalesValue(DateTime from, DateTime to) => customSelect(

@@ -190,6 +190,9 @@ class _ReportBody extends StatelessWidget {
         row(AppStrings.colRevenue, formatKes(r.revenue), key: const ValueKey('report-revenue')),
         row(AppStrings.colCogs, formatKes(r.cogs), key: const ValueKey('report-cogs')),
         row(AppStrings.colMargin, formatKes(r.margin), key: const ValueKey('report-margin'), strong: true),
+        row(AppStrings.colTotalExpenses, formatKes(r.totalExpenses), key: const ValueKey('report-expenses')),
+        row(AppStrings.colNetProfit, formatKes(r.netProfit), key: const ValueKey('report-net-profit'), strong: true),
+        row(AppStrings.colNetCash, formatKes(r.netCash), key: const ValueKey('report-net-cash')),
         row(AppStrings.unpaidCreditLabel, formatKes(r.unpaidCredit), key: const ValueKey('report-unpaid-credit')),
         Text(AppStrings.unpaidCreditHelp, style: theme.textTheme.bodySmall),
         if (r.period == ReportPeriod.month && r.days.isNotEmpty) ...[
@@ -199,7 +202,10 @@ class _ReportBody extends StatelessWidget {
               key: ValueKey('report-day-${d.day}'),
               contentPadding: EdgeInsets.zero,
               title: Text(d.day),
-              subtitle: Text('${AppStrings.colSales}: ${d.salesCount} · ${AppStrings.colMargin}: ${formatKes(d.margin)}'),
+              subtitle: Text(
+                '${AppStrings.colSales}: ${d.salesCount} · ${AppStrings.colMargin}: ${formatKes(d.margin)}'
+                ' · ${AppStrings.colExpenses}: ${formatKes(d.expenses)}',
+              ),
               trailing: Text(formatKes(d.netIn)),
             ),
         ],

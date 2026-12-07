@@ -24,7 +24,45 @@ abstract final class SchemaSql {
     'ux_products_name_active',
   ];
 
-  /// Every table a valid backup must contain (R20.3).
+  /// Indexes and triggers added in schema v2 (expenses).
+  static const List<String> v2IndexNames = [
+    'idx_expenses_date_status',
+    'ux_expense_categories_name',
+  ];
+
+  static const List<String> v2TriggerNames = ['trg_expenses_no_delete'];
+
+  /// Run in `onCreate` and in the v1 to v2 upgrade.
+  static const List<String> v2Statements = [
+    'CREATE INDEX idx_expenses_date_status ON expenses(expense_date, status)',
+    'CREATE UNIQUE INDEX ux_expense_categories_name '
+        'ON expense_categories(name COLLATE NOCASE)',
+    // Expenses are voided, never deleted.
+    'CREATE TRIGGER trg_expenses_no_delete BEFORE DELETE ON expenses '
+        "BEGIN SELECT RAISE(ABORT, 'expenses are voided, not deleted'); END",
+  ];
+
+  /// Seeded on create and upgrade.
+  static const List<String> defaultExpenseCategories = [
+    'Transport',
+    'Food',
+    'Electricity',
+    'Transaction Cost',
+    'Other',
+  ];
+
+  /// The default category whose expenses need a note.
+  static const String otherCategory = 'Other';
+
+  /// Tables added in schema v2. A backup must have them only if its
+  /// `user_version` is 2 or more; older backups get them on upgrade.
+  static const List<String> v2TableNames = ['expense_categories', 'expenses'];
+
+  /// Tables every backup must contain, by schema version (R20.3).
+  static List<String> requiredTables(int userVersion) =>
+      [...tableNames, if (userVersion >= 2) ...v2TableNames];
+
+  /// Every table a valid v1 backup must contain (R20.3).
   static const List<String> tableNames = [
     'shop_users',
     'app_settings',

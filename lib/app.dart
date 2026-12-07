@@ -15,6 +15,7 @@ import 'features/customers/customers_screen.dart';
 import 'features/customers/settle_debt_screen.dart';
 import 'features/dashboard/dashboard_providers.dart';
 import 'features/dashboard/dashboard_screen.dart';
+import 'features/expenses/expenses_screen.dart';
 import 'features/inventory/inventory_screen.dart';
 import 'features/inventory/movement_history_screen.dart';
 import 'features/inventory/product_detail_screen.dart';
@@ -46,6 +47,7 @@ abstract final class Routes {
   static const inventory = '/inventory';
   static const settings = '/settings';
   static const reports = '/reports';
+  static const expenses = '/expenses';
   static const restoring = '/restoring';
 
   /// Owner only (R17.9, A5). Staff are sent to the dashboard.
@@ -196,6 +198,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: Routes.settings,
             builder: (_, _) => const SettingsScreen(),
+          ),
+          GoRoute(
+            path: Routes.expenses,
+            builder: (_, _) => const ExpensesScreen(),
           ),
           GoRoute(
             path: Routes.reports,

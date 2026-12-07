@@ -17,6 +17,9 @@ extension OwnerActionLabel on OwnerAction {
     OwnerAction.refundDeposit => AppStrings.actionRefundDeposit,
     OwnerAction.restoreBackup => AppStrings.actionRestoreBackup,
     OwnerAction.resetStaffPin => AppStrings.actionResetStaffPin,
+    OwnerAction.addExpenseCategory => AppStrings.actionAddExpenseCategory,
+    OwnerAction.editExpense => AppStrings.actionEditExpense,
+    OwnerAction.voidExpense => AppStrings.actionVoidExpense,
   };
 }
 

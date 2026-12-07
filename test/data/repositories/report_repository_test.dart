@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardware_pos/core/constants/domain_enums.dart';
 import 'package:hardware_pos/core/constants/units.dart';
 import 'package:hardware_pos/core/utils/eat_clock.dart';
 import 'package:hardware_pos/core/utils/stock_qty.dart';
 import 'package:hardware_pos/data/database/app_database.dart';
 import 'package:hardware_pos/data/database/daos/dashboard_dao.dart';
 import 'package:hardware_pos/data/repositories/customer_repository.dart';
+import 'package:hardware_pos/data/repositories/expense_repository.dart';
 import 'package:hardware_pos/data/repositories/inventory_repository.dart';
 import 'package:hardware_pos/data/repositories/report_repository.dart';
 import 'package:hardware_pos/data/repositories/reservation_models.dart';
@@ -166,6 +168,94 @@ void main() {
     });
   });
 
+  group('expenses in reports', () {
+    late ExpenseRepository expenses;
+    late Map<String, int> cat;
+
+    setUp(() async {
+      expenses = ExpenseRepository(db, clock);
+      cat = {for (final c in await expenses.watchCategories().first) c.name: c.id};
+    });
+
+    Future<int> spend(int amount, PaymentMethod method, {String category = 'Transport', String note = ''}) =>
+        expenses.createExpense(
+          categoryId: cat[category]!,
+          amount: amount,
+          paymentMethod: method,
+          note: note,
+          expenseDate: clock.now(),
+          recordedBy: users.staffId,
+        );
+
+    test('net money after expenses and net profit = gross margin - active expenses', () async {
+      await sell('4', tenders: const [Tender.cash(2000), Tender.mpesa(1000, 'EX12AB34CD')]); // margin 600
+      await spend(300, PaymentMethod.cash);
+      await spend(120, PaymentMethod.mpesa, category: 'Transaction Cost');
+
+      final r = await reports.dailyReport(clock.now());
+      expect((r.cashIn, r.mpesaIn, r.netIn), (2000, 1000, 3000), reason: 'money in is unchanged');
+      expect(r.totalExpenses, 420);
+      expect(r.netCash, 2580);
+      expect(r.margin, 600);
+      expect(r.netProfit, 180);
+      expect(r.days.single.expenses, 420);
+      expect(r.days.single.netProfit, 180);
+      expect(r.expenses.map((e) => (e.categoryName, e.expense.amount, e.recordedByName)), [
+        ('Transaction Cost', 120, 'Staff'),
+        ('Transport', 300, 'Staff'),
+      ], reason: 'newest first, with category and recorder names');
+    });
+
+    test('voided expenses are left out of totals and the itemised list', () async {
+      await sell('2', tenders: const [Tender.cash(1500)]); // margin 300
+      final id = await spend(500, PaymentMethod.cash);
+      await spend(100, PaymentMethod.cash);
+      await expenses.voidExpense(
+        id,
+        approval: fakeOwnerApproval(OwnerAction.voidExpense, ownerId: users.ownerId, now: clock.now()),
+      );
+
+      final r = await reports.dailyReport(clock.now());
+      expect(r.totalExpenses, 100);
+      expect(r.netProfit, 200);
+      expect(r.expenses.map((e) => e.expense.amount), [100]);
+    });
+
+    test('a day with only expenses gets its own row with a negative net profit', () async {
+      await spend(250, PaymentMethod.mpesa);
+      final r = await reports.dailyReport(clock.now());
+      expect(r.isEmpty, isFalse);
+      expect(r.days.single.day, '2026-11-28');
+      expect((r.salesCount, r.totalExpenses, r.netProfit, r.netCash), (0, 250, -250, -250));
+    });
+
+    test('EAT day boundary: an expense at 21:00 UTC belongs to the next day', () async {
+      clock.current = DateTime.utc(2026, 11, 28, 20, 59); // 23:59 EAT, 28th
+      await spend(100, PaymentMethod.cash);
+      clock.current = DateTime.utc(2026, 11, 28, 21); // 00:00 EAT, 29th
+      await spend(40, PaymentMethod.cash);
+
+      final day28 = await reports.dailyReport(DateTime.utc(2026, 11, 28, 9));
+      final day29 = await reports.dailyReport(DateTime.utc(2026, 11, 29, 9));
+      expect((day28.days.single.day, day28.totalExpenses), ('2026-11-28', 100));
+      expect((day29.days.single.day, day29.totalExpenses), ('2026-11-29', 40));
+    });
+
+    test('monthly report has one expense total per day that adds up to the month', () async {
+      for (final (day, amount) in [(3, 100), (3, 50), (15, 200)]) {
+        clock.current = DateTime.utc(2026, 11, day, 9);
+        await spend(amount, PaymentMethod.cash);
+      }
+      clock.current = DateTime.utc(2026, 12, 1, 9); // next month, excluded
+      await spend(999, PaymentMethod.cash);
+
+      final r = await reports.monthlyReport(DateTime.utc(2026, 11, 20));
+      expect(r.days.map((d) => (d.day, d.expenses)), [('2026-11-03', 150), ('2026-11-15', 200)]);
+      expect(r.totalExpenses, 350);
+      expect(r.expenses, hasLength(3));
+    });
+  });
+
   group('monthly report', () {
     test('per-day rows add up to the month totals', () async {
       for (final day in [3, 3, 15, 28]) {
@@ -253,8 +343,45 @@ void main() {
       await stream;
     });
 
+    test('takings, expenses total and net profit emit again after an expense is logged and voided',
+        () async {
+      final expenses = ExpenseRepository(db, clock);
+      final transport = (await expenses.watchCategories().first).firstWhere((c) => c.name == 'Transport');
+      await sell('2', tenders: const [Tender.cash(1000), Tender.mpesa(500, 'NP12AB34CD')]); // margin 300
+
+      final takings = expectLater(
+        reports.watchTakings(from, to).map((t) => (t.cash, t.mpesa)),
+        emitsInOrder([(1000, 500), (800, 500), (800, 450), (1000, 450)]),
+      );
+      final total = expectLater(reports.watchExpensesTotal(from, to), emitsInOrder([0, 200, 250, 50]));
+      final profit = expectLater(reports.watchNetProfit(from, to), emitsInOrder([300, 100, 50, 250]));
+      await pumpEventQueue();
+      final cashId = await expenses.createExpense(
+        categoryId: transport.id,
+        amount: 200,
+        paymentMethod: PaymentMethod.cash,
+        expenseDate: clock.now(),
+        recordedBy: users.staffId,
+      );
+      await pumpEventQueue();
+      await expenses.createExpense(
+        categoryId: transport.id,
+        amount: 50,
+        paymentMethod: PaymentMethod.mpesa,
+        expenseDate: clock.now(),
+        recordedBy: users.staffId,
+      );
+      await pumpEventQueue();
+      await expenses.voidExpense(
+        cashId,
+        approval: fakeOwnerApproval(OwnerAction.voidExpense, ownerId: users.ownerId, now: clock.now()),
+      );
+      await Future.wait([takings, total, profit]);
+    });
+
     test('Takings.total adds both methods', () {
-      expect(const Takings(cash: 100, mpesa: -40).total, 60);
+      const t = Takings(cashIn: 100, mpesaIn: -40, cashExpenses: 30, mpesaExpenses: 5);
+      expect((t.cash, t.mpesa, t.expenses, t.total), (70, -45, 35, 25));
     });
   });
 }
