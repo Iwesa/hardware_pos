@@ -1,12 +1,18 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardware_pos/core/constants/app_strings.dart';
+import 'package:hardware_pos/core/constants/domain_enums.dart';
 import 'package:hardware_pos/core/constants/units.dart';
+import 'package:hardware_pos/core/utils/eat_clock.dart';
 import 'package:hardware_pos/core/utils/stock_qty.dart';
 import 'package:hardware_pos/data/database/app_database.dart';
+import 'package:hardware_pos/data/repositories/expense_repository.dart';
+import 'package:hardware_pos/data/repositories/sales_models.dart';
+import 'package:hardware_pos/data/repositories/sales_repository.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/app_harness.dart';
+import '../helpers/test_db.dart';
 
 /// R21.6 on a typical phone: 1080 x 2340 px at 3x = 360 x 780 dp, with the
 /// system text size at 1.3x. A RenderFlex overflow is reported as a test
@@ -109,6 +115,64 @@ void main() {
     await _checkScreen(tester, 'Owner dashboard');
     await h.tap(find.byKey(const ValueKey('open-settings')));
     await _checkScreen(tester, 'settings');
+    semantics.dispose();
+  });
+
+  testWidgets('reports in Daily, Weekly and Monthly at 1.3x text on a 360 dp phone', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.platformDispatcher.textScaleFactorTestValue = _textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final h = AppHarness(tester);
+    await h.start(
+      physicalSize: _phone,
+      devicePixelRatio: _dpr,
+      seed: (db) async {
+        final cement = await _product(db, 'Cement 50kg (Bamburi Nguvu)', UnitOfMeasure.bag, 750);
+        final expenses = ExpenseRepository(db, FixedClock(testNow));
+        final cats = await expenses.watchCategories().first;
+        for (var i = 0; i < 6; i++) {
+          final at = testNow.subtract(Duration(days: i));
+          await SalesRepository(db, FixedClock(at)).checkout(
+            CheckoutRequest(
+              lines: [CheckoutLine(productId: cement, quantity: StockQty.tryParse('${10 + i}')!)],
+              tenders: [Tender.cash(750 * (10 + i))],
+              recordedBy: 1,
+            ),
+          );
+          await expenses.createExpense(
+            categoryId: cats[i % cats.length].id,
+            amount: 1250000 + i,
+            paymentMethod: PaymentMethod.mpesa,
+            note: 'Night watchman, December, Kariobangi branch store',
+            expenseDate: at,
+            recordedBy: 1,
+          );
+        }
+      },
+    );
+    await h.tap(find.byKey(const ValueKey('profile-owner')));
+    await h.typePin('1234');
+    await h.tap(find.byKey(const ValueKey('open-reports')));
+    await _checkScreen(tester, 'daily report');
+    final selector = tester.getSize(find.byKey(const ValueKey('report-period-selector')));
+    expect(selector.height, greaterThanOrEqualTo(48));
+    for (final key in ['report-prev', 'report-next']) {
+      final size = tester.getSize(find.byKey(ValueKey(key)));
+      expect(size.height, greaterThanOrEqualTo(48), reason: key);
+      expect(size.width, greaterThanOrEqualTo(48), reason: key);
+    }
+    await h.tap(find.text(AppStrings.periodWeek));
+    await _checkScreen(tester, 'weekly report');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pump();
+    await _checkScreen(tester, 'weekly report day table');
+    await tester.drag(find.byType(ListView).last, const Offset(0, 3000));
+    await tester.pump();
+    await h.tap(find.text(AppStrings.periodMonth));
+    await _checkScreen(tester, 'monthly report');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1500));
+    await tester.pump();
+    await _checkScreen(tester, 'monthly report day table');
     semantics.dispose();
   });
 

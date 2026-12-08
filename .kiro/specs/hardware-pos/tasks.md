@@ -228,3 +228,17 @@ Conventions for every task:
 - [x] 7.5 Tests
   - `expense_repository_test.dart` (incl. v1 to v2 migration and v1 restore validation), expense cases in `report_repository_test.dart` and `report_exporter_test.dart`, `expenses_flow_test.dart`, 1.3x text and 48 dp check in `accessibility_test.dart`, static audits in `architecture_test.dart`.
 - [x] 7.6 Manual check on a device: log a cash and an M-Pesa expense, see net cash and net profit drop; edit and void with the Owner PIN; restore a v1 backup and confirm the default categories appear.
+
+## Phase 8: Daily, weekly and monthly sales and expenses reports
+- [x] 8.1 Period calculation
+  - `ReportRange.of(ReportPeriodType.day | week | month, anchor)` with EAT boundaries (21:00 UTC midnight). Week is Monday 00:00 EAT to Sunday 23:59:59.999 EAT; month is the 1st to the last day. Previous / next anchors and `isLatest(now)` to block future periods. Labels `Tue, 8 Dec 2026`, `7 Dec – 13 Dec 2026`, `December 2026`.
+- [x] 8.2 `ReportDao` and `ReportRepository`
+  - `report(type, anchor)` returns `PeriodReport` with `grossMargin`, `totalExpenses` (active only) and `netProfit`, `expensesByCategory` ordered by `totalAmount DESC, categoryName ASC`, and zero-filled `dayRows` for every day of the period.
+- [x] 8.3 `ReportsScreen`
+  - Owner only. Daily / Weekly / Monthly selector, Previous / Next stepper (Next disabled on the current period), headline cards with a highlighted loss, expenses by category with an empty state, and a day-by-day table for Weekly and Monthly. 48 dp controls; strings in `app_strings.dart`.
+- [x] 8.4 `ReportExporter.toPdf`
+  - Shop header and exact EAT span, headline block with sales and cash-flow totals, expenses by category, day-by-day table (Weekly and Monthly), itemised sales and active expenses, paginated with a page footer.
+- [x] 8.5 Tests
+  - `test/core/report_period_test.dart` (week and month boundaries, stepping, `isLatest`), Phase 8 group in `report_repository_test.dart` (math excluding voided expenses and cancelled sales, category grouping, day rows summing to week and month totals), PDF tests for all three modes in `report_exporter_test.dart`, stepping flow in `dashboard_reports_flow_test.dart`, 1.3x text on 360 dp in `accessibility_test.dart`.
+- [x] 8.6 **Gate 8**: `dart run build_runner build`, `flutter analyze`, `flutter test`, `flutter build apk --release`.
+- [x] 8.7 Manual check on a device: switch Daily / Weekly / Monthly, step back and confirm Next stops at the current period, log an expense and see net profit drop (and turn red when negative), export and open the PDF for each mode.

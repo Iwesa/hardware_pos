@@ -286,6 +286,170 @@ void main() {
     });
   });
 
+  group('Phase 8: weekly, monthly, headline and category figures', () {
+    late ExpenseRepository expenses;
+    late Map<String, int> cat;
+
+    setUp(() async {
+      expenses = ExpenseRepository(db, clock);
+      cat = {for (final c in await expenses.watchCategories().first) c.name: c.id};
+    });
+
+    Future<int> spendAt(DateTime at, int amount, String category, {String note = ''}) {
+      clock.current = at;
+      return expenses.createExpense(
+        categoryId: cat[category]!,
+        amount: amount,
+        paymentMethod: PaymentMethod.cash,
+        note: note,
+        expenseDate: at,
+        recordedBy: users.staffId,
+      );
+    }
+
+    Future<Sale> sellAt(DateTime at, String qty) {
+      clock.current = at;
+      return sell(qty, tenders: [Tender.cash(q(qty).priceFor(750))]);
+    }
+
+    // Week of Mon 23 Nov to Sun 29 Nov 2026 (EAT).
+    final monStart = DateTime.utc(2026, 11, 22, 21); // Mon 00:00 EAT
+    final sunEnd = DateTime.utc(2026, 11, 29, 20, 59, 59); // Sun 23:59:59 EAT
+
+    test('weekly report runs Monday 00:00 EAT to Sunday 23:59:59 EAT', () async {
+      await sellAt(monStart.subtract(const Duration(seconds: 1)), '1'); // Sun 22 Nov, previous week
+      await sellAt(monStart, '1'); // first instant of the week
+      await sellAt(sunEnd, '2'); // last second of the week
+      await sellAt(DateTime.utc(2026, 11, 29, 21), '4'); // Mon 30 Nov, next week
+      await spendAt(monStart.subtract(const Duration(minutes: 1)), 999, 'Transport');
+      await spendAt(sunEnd, 40, 'Food');
+
+      final r = await reports.weeklyReport(DateTime.utc(2026, 11, 25, 9));
+      expect(r.period, ReportPeriodType.week);
+      expect((r.from, r.to), (monStart, DateTime.utc(2026, 11, 29, 21)));
+      expect(r.label, '2026-11-23');
+      expect(r.displayLabel, '23 Nov – 29 Nov 2026');
+      expect(r.salesCount, 2);
+      expect(r.revenue, 2250);
+      expect(r.grossMargin, 450);
+      expect(r.totalExpenses, 40);
+      expect(r.netProfit, 410);
+      expect(r.dayRows.map((d) => d.date), [for (var d = 23; d <= 29; d++) '2026-11-$d']);
+    });
+
+    test('gross margin, active expenses and net profit exclude voided expenses and cancelled sales',
+        () async {
+      final at = DateTime.utc(2026, 11, 24, 9);
+      await sellAt(at, '4'); // revenue 3000, cost 2400, margin 600
+      final cancelled = await sellAt(at, '10'); // margin 1500, cancelled below
+      await sales.cancelSale(
+        cancelled.id,
+        reason: 'Wrong item',
+        approval: fakeOwnerApproval(OwnerAction.cancelSale, now: clock.now()),
+        recordedBy: users.ownerId,
+      );
+      await spendAt(at, 200, 'Transport');
+      final voided = await spendAt(at, 5000, 'Electricity');
+      await expenses.voidExpense(
+        voided,
+        approval: fakeOwnerApproval(OwnerAction.voidExpense, ownerId: users.ownerId, now: clock.now()),
+      );
+
+      for (final r in [
+        await reports.dailyReport(at),
+        await reports.weeklyReport(at),
+        await reports.monthlyReport(at),
+      ]) {
+        expect((r.grossMargin, r.totalExpenses, r.netProfit), (600, 200, 400), reason: '${r.period}');
+        expect(r.expensesByCategory.map((c) => c.categoryName), ['Transport'], reason: '${r.period}');
+      }
+    });
+
+    test('a loss shows as a negative net profit', () async {
+      final at = DateTime.utc(2026, 11, 24, 9);
+      await sellAt(at, '1'); // margin 150
+      await spendAt(at, 900, 'Transport');
+      final r = await reports.weeklyReport(at);
+      expect(r.netProfit, -750);
+    });
+
+    test('expenses by category: count and total, ordered by total desc then name asc', () async {
+      final day = DateTime.utc(2026, 11, 10, 9);
+      await spendAt(day, 100, 'Transport');
+      await spendAt(day, 200, 'Transport');
+      await spendAt(day.add(const Duration(days: 5)), 300, 'Food');
+      await spendAt(day, 500, 'Electricity');
+      await spendAt(day, 80, 'Other', note: 'Padlock');
+      final voided = await spendAt(day, 10000, 'Other', note: 'Mistake');
+      await expenses.voidExpense(
+        voided,
+        approval: fakeOwnerApproval(OwnerAction.voidExpense, ownerId: users.ownerId, now: clock.now()),
+      );
+      await spendAt(DateTime.utc(2026, 12, 1, 9), 777, 'Transport'); // next month
+
+      final r = await reports.monthlyReport(DateTime.utc(2026, 11, 20));
+      expect(
+        r.expensesByCategory.map((c) => (c.categoryId, c.categoryName, c.count, c.totalAmount)),
+        [
+          (cat['Electricity'], 'Electricity', 1, 500),
+          (cat['Food'], 'Food', 1, 300),
+          (cat['Transport'], 'Transport', 2, 300),
+          (cat['Other'], 'Other', 1, 80),
+        ],
+        reason: 'Food and Transport tie at 300 and sort by name',
+      );
+      expect(r.expensesByCategory.fold<int>(0, (s, c) => s + c.totalAmount), r.totalExpenses);
+      expect(r.totalExpenses, 1180);
+    });
+
+    test('no expenses gives an empty category list', () async {
+      await sellAt(DateTime.utc(2026, 11, 24, 9), '1');
+      final r = await reports.weeklyReport(DateTime.utc(2026, 11, 24, 9));
+      expect(r.totalExpenses, 0);
+      expect(r.expensesByCategory, isEmpty);
+    });
+
+    test('day rows cover every day and add up exactly to the week and month totals', () async {
+      final plan = <(int, String, int)>[(3, '1', 0), (3, '0.25', 120), (15, '2.5', 0), (24, '1', 40), (28, '3', 900)];
+      for (final (day, qty, spend) in plan) {
+        final at = DateTime.utc(2026, 11, day, 9);
+        await sellAt(at, qty);
+        if (spend > 0) await spendAt(at, spend, 'Transport');
+      }
+      await spendAt(DateTime.utc(2026, 11, 29, 9), 60, 'Food'); // expense-only day
+
+      final month = await reports.monthlyReport(DateTime.utc(2026, 11, 20));
+      expect(month.dayRows, hasLength(30));
+      expect(month.dayRows.first.date, '2026-11-01');
+      expect(month.dayRows.last.date, '2026-11-30');
+      final week = await reports.weeklyReport(DateTime.utc(2026, 11, 25));
+      expect(week.dayRows, hasLength(7));
+
+      for (final r in [month, week]) {
+        int sum(int Function(DaySummary) f) => r.dayRows.fold(0, (s, d) => s + f(d));
+        expect(sum((d) => d.netSales), r.revenue, reason: '${r.period} sales');
+        expect(sum((d) => d.grossMargin), r.grossMargin, reason: '${r.period} margin');
+        expect(sum((d) => d.expenses), r.totalExpenses, reason: '${r.period} expenses');
+        expect(sum((d) => d.netProfit), r.netProfit, reason: '${r.period} net profit');
+      }
+      final day29 = week.dayRows.firstWhere((d) => d.date == '2026-11-29');
+      expect((day29.netSales, day29.grossMargin, day29.expenses, day29.netProfit), (0, 0, 60, -60));
+      final day28 = week.dayRows.firstWhere((d) => d.date == '2026-11-28');
+      expect((day28.netSales, day28.grossMargin, day28.netProfit), (2250, 450, -450));
+      final empty = month.dayRows.firstWhere((d) => d.date == '2026-11-02');
+      expect((empty.netSales, empty.expenses, empty.netProfit), (0, 0, 0));
+      expect(week.totalExpenses, 40 + 900 + 60);
+      expect(month.totalExpenses, 120 + 40 + 900 + 60);
+    });
+
+    test('report(type, anchor) matches the named helpers', () async {
+      await sellAt(DateTime.utc(2026, 11, 24, 9), '1');
+      final at = DateTime.utc(2026, 11, 24, 12);
+      expect((await reports.report(ReportPeriodType.week, at)).netProfit, (await reports.weeklyReport(at)).netProfit);
+      expect((await reports.report(ReportPeriodType.day, at)).from, EatTime.startOfDay(at));
+    });
+  });
+
   group('dashboard streams', () {
     final from = EatTime.startOfDay(testNow);
     final to = EatTime.endOfDayExclusive(testNow);

@@ -17,6 +17,21 @@ final class SalesDayRow {
   final int cogs;
 }
 
+/// Active expenses of one category in a period.
+final class ExpenseCategoryTotal {
+  const ExpenseCategoryTotal({
+    required this.categoryId,
+    required this.categoryName,
+    required this.count,
+    required this.totalAmount,
+  });
+
+  final int categoryId;
+  final String categoryName;
+  final int count;
+  final int totalAmount;
+}
+
 /// Net money in for one EAT day and method.
 final class CashDayRow {
   const CashDayRow({required this.day, required this.method, required this.net});
@@ -48,6 +63,30 @@ class ReportDao extends DatabaseAccessor<AppDatabase> with _$ReportDaoMixin {
       readsFrom: {attachedDatabase.expenses},
     ).get();
     return [for (final r in rows) (day: r.read<String>('day'), total: r.read<int>('total'))];
+  }
+
+  /// Active expenses per category, biggest first, then by name.
+  static const String expensesByCategorySql =
+      'SELECT c.id AS category_id, c.name AS category_name, COUNT(*) AS cnt, SUM(e.amount) AS total '
+      'FROM expenses e JOIN expense_categories c ON c.id = e.category_id '
+      "WHERE e.status = 'active' AND e.expense_date >= ?1 AND e.expense_date < ?2 "
+      'GROUP BY c.id, c.name ORDER BY total DESC, c.name COLLATE NOCASE ASC, c.id ASC';
+
+  Future<List<ExpenseCategoryTotal>> expensesByCategory(DateTime from, DateTime to) async {
+    final rows = await customSelect(
+      expensesByCategorySql,
+      variables: [Variable<DateTime>(from), Variable<DateTime>(to)],
+      readsFrom: {attachedDatabase.expenses, attachedDatabase.expenseCategories},
+    ).get();
+    return [
+      for (final r in rows)
+        ExpenseCategoryTotal(
+          categoryId: r.read<int>('category_id'),
+          categoryName: r.read<String>('category_name'),
+          count: r.read<int>('cnt'),
+          totalAmount: r.read<int>('total'),
+        ),
+    ];
   }
 
   /// Range on `sale_date` uses `idx_sales_sale_date`; items join through

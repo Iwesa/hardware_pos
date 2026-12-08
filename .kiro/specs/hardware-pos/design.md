@@ -762,7 +762,16 @@ Implementation notes (Phase 5):
 ### 8.3 Exporters and receipts
 
 - `ReceiptBuilder`: `buildText(SaleReceiptData)` and `buildPdf(SaleReceiptData)` (`pdf` package, 80 mm-wide page). Also `buildHoldSlip(...)`. Output is written to a temp file and shared with `SharePlus.instance.share`. The `printing` package is used only for `Printing.sharePdf` or PDF preview. No thermal printing.
-- `ReportExporter`: `toCsv(DailyReport | MonthlyReport)` through `CsvWriter`, and `toPdf(...)`. Money is written as integer KES in CSV (no thousand separators), formatted in PDF.
+- `ReportExporter`: `toCsv(PeriodReport)` through `CsvWriter`, and `toPdf(PeriodReport, shopName:)`. Money is written as integer KES in CSV (no thousand separators), formatted in PDF.
+
+### 8.4 Daily, weekly and monthly reports (Phase 8)
+
+- **Periods.** `ReportRange.of(ReportPeriodType, anchor)` in `core/utils/report_period.dart` returns the half-open EAT range `[from, to)`. Day: 00:00 EAT (21:00 UTC the day before) to the next 00:00 EAT. Week: Monday 00:00 EAT to the next Monday 00:00 EAT, so Sunday 23:59:59.999 EAT is the last included instant. Month: the 1st 00:00 EAT to the next 1st. `previousAnchor` and `nextAnchor` are noon EAT on the adjacent period's edge day; `isLatest(now)` is true for the period containing now and disables **Next**.
+- **Repository.** `ReportRepository.report(type, anchor)` (plus `dailyReport`, `weeklyReport`, `monthlyReport`) returns one `PeriodReport`. Headline figures are integer KES: `grossMargin` (revenue minus snapshotted cost of non-cancelled sales), `totalExpenses` (active expenses only) and `netProfit = grossMargin - totalExpenses`. Existing sales and cash-flow totals are unchanged.
+- **Expenses by category.** `ReportDao.expensesByCategory` returns `{categoryId, categoryName, count, totalAmount}` for active expenses in the range, `ORDER BY total DESC, name ASC`.
+- **Day rows.** `PeriodReport.dayRows` has one `DaySummary` (`date`, `netSales`, `grossMargin`, `expenses`, `netProfit`) for every EAT day in the range, zero-filled, so the rows sum exactly to the period totals.
+- **UI.** `/reports` stays Owner only. `ReportsScreen` shows a Daily / Weekly / Monthly `SegmentedButton`, a Previous / label / Next stepper (labels `Tue, 8 Dec 2026`, `7 Dec – 13 Dec 2026`, `December 2026`), headline cards for Gross margin, Total active expenses and Net profit (error colours and a "Loss" tag when negative), the category breakdown with an empty state, and the day-by-day table for Weekly and Monthly. All controls are at least 48 dp.
+- **PDF.** A4 `MultiPage`: shop name, report title and exact EAT span, a headline block plus sales and cash-flow totals, expenses by category, the day-by-day table (Weekly and Monthly), then itemised sales and active expenses. Tables continue across pages with a "Page x of y" footer.
 
 ## 9. Presentation
 

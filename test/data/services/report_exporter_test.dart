@@ -42,7 +42,7 @@ PeriodReport _report({
   List<ReportDay>? days,
   List<Sale>? sales,
   List<ExpenseRow>? expenses,
-  ReportPeriod period = ReportPeriod.month,
+  ReportPeriodType period = ReportPeriodType.month,
 }) => PeriodReport(
   period: period,
   from: DateTime.utc(2026, 10, 31, 21),
@@ -63,6 +63,20 @@ PeriodReport _report({
         _expense(1, 300, PaymentMethod.cash, 'Transport', '', 'Achieng'),
         _expense(2, 150, PaymentMethod.mpesa, 'Other', 'Padlock, "shop door"', 'Owner'),
       ],
+);
+
+PeriodReport _ranged(ReportPeriodType type, DateTime from, DateTime to, {List<ReportDay>? days}) => PeriodReport(
+  period: type,
+  from: from,
+  to: to,
+  days: days ??
+      const [ReportDay(day: '2026-11-28', salesCount: 1, revenue: 1500, cogs: 1200, cashIn: 1500, expenses: 300)],
+  unpaidCredit: 0,
+  sales: [_sale(1, 'S-20261128-0001', SaleStatus.completed, 1500, 1500)],
+  expenses: [_expense(1, 300, PaymentMethod.cash, 'Transport', '', 'Owner')],
+  expensesByCategory: const [
+    ExpenseCategoryTotal(categoryId: 1, categoryName: 'Transport', count: 1, totalAmount: 300),
+  ],
 );
 
 void main() {
@@ -112,7 +126,7 @@ void main() {
 
     test('an empty period still has headers', () {
       final csv = ReportExporter.toCsv(
-        _report(days: const [], sales: const [], expenses: const [], period: ReportPeriod.day),
+        _report(days: const [], sales: const [], expenses: const [], period: ReportPeriodType.day),
       );
       expect(csv, startsWith('Daily report 2026-11-01'));
       expect(csv, contains('Date,Sales,Revenue'));
@@ -124,7 +138,7 @@ void main() {
     test('file names include the period and label', () {
       expect(ReportExporter.fileName(_report(), 'csv'), 'report_month_2026-11.csv');
       expect(
-        ReportExporter.fileName(_report(period: ReportPeriod.day), 'pdf'),
+        ReportExporter.fileName(_report(period: ReportPeriodType.day), 'pdf'),
         'report_day_2026-11-01.pdf',
       );
     });
@@ -150,6 +164,57 @@ void main() {
     test('an empty report still renders', () async {
       final bytes = await ReportExporter.toPdf(_report(days: const [], sales: const [], expenses: const []));
       expect(latin1.decode(bytes).startsWith('%PDF-'), isTrue);
+    });
+
+    test('daily, weekly and monthly PDFs are valid with the right title, span and sections', () async {
+      final cases = {
+        ReportPeriodType.day: (DateTime.utc(2026, 11, 27, 21), DateTime.utc(2026, 11, 28, 21), 'Daily', '2026-11-28'),
+        ReportPeriodType.week: (DateTime.utc(2026, 11, 22, 21), DateTime.utc(2026, 11, 29, 21), 'Weekly', '2026-11-23'),
+        ReportPeriodType.month: (DateTime.utc(2026, 10, 31, 21), DateTime.utc(2026, 11, 30, 21), 'Monthly', '2026-11'),
+      };
+      for (final MapEntry(key: type, value: (from, to, kind, label)) in cases.entries) {
+        final r = _ranged(type, from, to);
+        final bytes = await ReportExporter.toPdf(r, compress: false, shopName: 'Mwangi Hardware');
+        final raw = latin1.decode(bytes);
+        expect(raw.startsWith('%PDF-'), isTrue, reason: '$type');
+        expect(raw.trimRight().endsWith('%%EOF'), isTrue, reason: '$type');
+        expect(raw, contains('$kind report $label'), reason: '$type title');
+        for (final word in ['(Mwangi)', '(EAT)', '(Gross)', '(active)', '(Net)', '(category)', '(Transport)']) {
+          expect(raw, contains(word), reason: '$type: $word');
+        }
+        final hasDayTable = raw.contains('(Day-by-day)');
+        expect(hasDayTable, type != ReportPeriodType.day, reason: '$type day-by-day table');
+      }
+    });
+
+    test('the exact EAT span covers the first to the last minute of the period', () {
+      final week = _ranged(ReportPeriodType.week, DateTime.utc(2026, 11, 22, 21), DateTime.utc(2026, 11, 29, 21));
+      expect(ReportExporter.spanText(week), '23 Nov 2026, 00:00 to 29 Nov 2026, 23:59 EAT');
+      expect(ReportExporter.kind(ReportPeriodType.week), 'Weekly report');
+    });
+
+    test('a negative net profit is marked as a loss', () async {
+      final r = _ranged(
+        ReportPeriodType.day,
+        DateTime.utc(2026, 11, 27, 21),
+        DateTime.utc(2026, 11, 28, 21),
+        days: const [ReportDay(day: '2026-11-28', revenue: 750, cogs: 600, expenses: 900)],
+      );
+      expect(r.netProfit, -750);
+      final raw = latin1.decode(await ReportExporter.toPdf(r, compress: false));
+      expect(raw, contains('(Loss)'));
+      expect(raw, contains('(-750)'));
+    });
+
+    test('a monthly PDF with many expenses and sales paginates', () async {
+      final many = [
+        for (var i = 1; i <= 150; i++) _expense(i, 10 + i, PaymentMethod.cash, 'Transport', 'Trip $i', 'Owner'),
+      ];
+      final sales = [for (var i = 1; i <= 150; i++) _sale(i, 'S-20261128-$i', SaleStatus.completed, 100, 100)];
+      final bytes = await ReportExporter.toPdf(_report(expenses: many, sales: sales), compress: false);
+      final raw = latin1.decode(bytes);
+      expect(RegExp(r'/Type\s*/Page\b').allMatches(raw).length, greaterThan(3));
+      expect(raw, contains('(Trip)'));
     });
 
     test('many sales flow onto more pages', () async {

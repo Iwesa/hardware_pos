@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 
-import '../../core/utils/eat_clock.dart';
+import '../../core/utils/report_period.dart';
 import '../database/app_database.dart';
 import '../database/daos/dashboard_dao.dart';
 import '../database/daos/expense_dao.dart';
+import '../database/daos/report_dao.dart';
 
-enum ReportPeriod { day, month }
+export '../../core/utils/report_period.dart' show ReportPeriodType, ReportRange;
+export '../database/daos/report_dao.dart' show ExpenseCategoryTotal;
 
 /// One EAT calendar day of a report.
 @immutable
@@ -64,9 +66,10 @@ final class PeriodReport {
     required this.unpaidCredit,
     required this.sales,
     this.expenses = const [],
+    this.expensesByCategory = const [],
   });
 
-  final ReportPeriod period;
+  final ReportPeriodType period;
 
   /// `[from, to)` as UTC instants of EAT midnights.
   final DateTime from;
@@ -84,10 +87,16 @@ final class PeriodReport {
   /// Active expenses dated in the period, newest first.
   final List<ExpenseRow> expenses;
 
+  /// Active expenses grouped by category, biggest total first.
+  final List<ExpenseCategoryTotal> expensesByCategory;
+
   int get salesCount => days.fold(0, (s, d) => s + d.salesCount);
   int get revenue => days.fold(0, (s, d) => s + d.revenue);
   int get cogs => days.fold(0, (s, d) => s + d.cogs);
   int get margin => revenue - cogs;
+
+  /// Revenue minus cost of goods (same as [margin]).
+  int get grossMargin => margin;
   int get cashIn => days.fold(0, (s, d) => s + d.cashIn);
   int get mpesaIn => days.fold(0, (s, d) => s + d.mpesaIn);
   int get netIn => cashIn + mpesaIn;
@@ -100,12 +109,51 @@ final class PeriodReport {
   int get netCash => netIn - totalExpenses;
   bool get isEmpty => days.isEmpty && sales.isEmpty && expenses.isEmpty;
 
-  /// `2026-11-28` or `2026-11`.
-  String get label {
-    final key = EatTime.dateKey(from);
-    final iso = '${key.substring(0, 4)}-${key.substring(4, 6)}';
-    return period == ReportPeriod.month ? iso : '$iso-${key.substring(6)}';
+  ReportRange get range => ReportRange.of(period, from);
+
+  /// `2026-11-28`, `2026-11-23` (the Monday of a week) or `2026-11`.
+  String get label => range.fileLabel;
+
+  /// `Sat, 28 Nov 2026`, `23 Nov – 29 Nov 2026` or `November 2026`.
+  String get displayLabel => range.displayLabel;
+
+  /// One row for every EAT day in the period, oldest first, so the rows add
+  /// up exactly to the period totals.
+  List<DaySummary> get dayRows {
+    final byDay = {for (final d in days) d.day: d};
+    return [
+      for (final key in range.dayKeys)
+        DaySummary(
+          date: key,
+          netSales: byDay[key]?.revenue ?? 0,
+          grossMargin: byDay[key]?.margin ?? 0,
+          expenses: byDay[key]?.expenses ?? 0,
+        ),
+    ];
   }
+}
+
+/// One EAT calendar day of the day-by-day table.
+@immutable
+final class DaySummary {
+  const DaySummary({
+    required this.date,
+    required this.netSales,
+    required this.grossMargin,
+    required this.expenses,
+  });
+
+  /// `YYYY-MM-DD` (EAT).
+  final String date;
+
+  /// Sales value of non-cancelled sales dated this day.
+  final int netSales;
+  final int grossMargin;
+
+  /// Active expenses dated this day.
+  final int expenses;
+
+  int get netProfit => grossMargin - expenses;
 }
 
 /// Read-only reporting (R17) and live dashboard streams (R16).
@@ -114,15 +162,20 @@ class ReportRepository {
 
   final AppDatabase _db;
 
-  /// The EAT day containing [instant].
-  Future<PeriodReport> dailyReport(DateTime instant) =>
-      _build(ReportPeriod.day, EatTime.startOfDay(instant), EatTime.endOfDayExclusive(instant));
+  /// The report of [type] for the EAT day, week (Monday to Sunday) or month
+  /// containing [anchor].
+  Future<PeriodReport> report(ReportPeriodType type, DateTime anchor) {
+    final range = ReportRange.of(type, anchor);
+    return _build(type, range.from, range.to);
+  }
 
-  /// The EAT month containing [instant], with a per-day breakdown.
-  Future<PeriodReport> monthlyReport(DateTime instant) =>
-      _build(ReportPeriod.month, EatTime.startOfMonth(instant), EatTime.startOfNextMonth(instant));
+  Future<PeriodReport> dailyReport(DateTime instant) => report(ReportPeriodType.day, instant);
 
-  Future<PeriodReport> _build(ReportPeriod period, DateTime from, DateTime to) async {
+  Future<PeriodReport> weeklyReport(DateTime instant) => report(ReportPeriodType.week, instant);
+
+  Future<PeriodReport> monthlyReport(DateTime instant) => report(ReportPeriodType.month, instant);
+
+  Future<PeriodReport> _build(ReportPeriodType period, DateTime from, DateTime to) async {
     final dao = _db.reportDao;
     final salesRows = await dao.salesByDay(from, to);
     final cashRows = await dao.cashByDay(from, to);
@@ -151,6 +204,7 @@ class ReportRepository {
       unpaidCredit: await dao.unpaidCreditFromPeriodSales(from, to),
       sales: await dao.salesInPeriod(from, to),
       expenses: await _db.expenseDao.watchExpenses(from: from, to: to).first,
+      expensesByCategory: await dao.expensesByCategory(from, to),
     );
   }
 
