@@ -495,7 +495,7 @@ void main() {
 
       Future<void> rawItem(int sale, int product) => db.customStatement(
         'INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, '
-        'unit_cost_price, line_total) VALUES (?, ?, 1000, 100, 60, 100)',
+        'original_unit_price, unit_cost_price, line_total) VALUES (?, ?, 1000, 100, 100, 60, 100)',
         [sale, product],
       );
 

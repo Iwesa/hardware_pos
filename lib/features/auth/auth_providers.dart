@@ -28,3 +28,9 @@ final biometricAvailableProvider = FutureProvider<bool>(
 final shopNameProvider = StreamProvider<String>(
   (ref) => ref.watch(settingsRepositoryProvider).watchShopName(),
 );
+
+/// Whether the Owner has a Recovery Code. False on a shop upgraded from an
+/// older version until the Owner generates one in Settings.
+final hasRecoveryCodeProvider = StreamProvider<bool>(
+  (ref) => ref.watch(authRepositoryProvider).watchHasRecoveryCode(),
+);

@@ -274,6 +274,9 @@ class ReservationRepository {
               productId: item.productId,
               quantity: item.quantity,
               unitPrice: item.agreedUnitPrice, // locked at hold time
+              // The hold price was agreed (and Owner-approved) when the hold
+              // was made, so it is not an adjustment at pickup.
+              originalUnitPrice: item.agreedUnitPrice,
               unitCostPrice: product.costPrice, // snapshot at conversion
               lineTotal: item.quantity.priceFor(item.agreedUnitPrice),
             ),

@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import '../../core/constants/domain_enums.dart';
 import '../../core/constants/units.dart';
 import '../../core/utils/stock_qty.dart';
-import '../../features/auth/owner_approval.dart';
 import '../database/app_database.dart';
 
 /// One payment line: method, applied amount and (for M-Pesa) the code.
@@ -49,8 +48,9 @@ final class CheckoutLine {
   final int productId;
   final StockQty quantity;
 
-  /// Null means the product's current `selling_price`. Any other value is a
-  /// price override and needs Owner approval.
+  /// Null means the product's current `selling_price`. Any other positive
+  /// value is a price adjustment: no PIN is needed, but the sale line keeps
+  /// the catalog price and an audit entry is written.
   final int? unitPrice;
 }
 
@@ -62,7 +62,6 @@ final class CheckoutRequest {
     this.tenders = const [],
     this.customerId,
     this.notes,
-    this.priceApproval,
   });
 
   /// At most one line per product (matches `UNIQUE(sale_id, product_id)`).
@@ -71,7 +70,6 @@ final class CheckoutRequest {
   final int? customerId;
   final String? notes;
   final int recordedBy;
-  final OwnerApproval? priceApproval;
 }
 
 /// A sale with everything a receipt needs.
@@ -82,6 +80,7 @@ final class ReceiptLine {
     required this.unit,
     required this.quantity,
     required this.unitPrice,
+    required this.originalUnitPrice,
     required this.lineTotal,
   });
 
@@ -89,7 +88,12 @@ final class ReceiptLine {
   final UnitOfMeasure unit;
   final StockQty quantity;
   final int unitPrice;
+
+  /// Catalog price when the sale was made.
+  final int originalUnitPrice;
   final int lineTotal;
+
+  bool get isPriceAdjusted => unitPrice != originalUnitPrice;
 }
 
 @immutable
@@ -111,4 +115,37 @@ final class SaleReceiptData {
   final String shopName;
   final String shopPhone;
   final Customer? customer;
+}
+
+/// One line of a non-cancelled sale, for the Items Sold history and for the
+/// Owner's price-adjustment review.
+@immutable
+final class SoldItem {
+  const SoldItem({
+    required this.itemId,
+    required this.saleId,
+    required this.saleNumber,
+    required this.saleDate,
+    required this.productName,
+    required this.unit,
+    required this.quantity,
+    required this.unitPrice,
+    required this.originalUnitPrice,
+    required this.lineTotal,
+    this.customerName,
+  });
+
+  final int itemId;
+  final int saleId;
+  final String saleNumber;
+  final DateTime saleDate;
+  final String productName;
+  final UnitOfMeasure unit;
+  final StockQty quantity;
+  final int unitPrice;
+  final int originalUnitPrice;
+  final int lineTotal;
+  final String? customerName;
+
+  bool get isPriceAdjusted => unitPrice != originalUnitPrice;
 }

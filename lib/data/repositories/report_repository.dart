@@ -5,6 +5,7 @@ import '../database/app_database.dart';
 import '../database/daos/dashboard_dao.dart';
 import '../database/daos/expense_dao.dart';
 import '../database/daos/report_dao.dart';
+import 'sales_models.dart';
 
 export '../../core/utils/report_period.dart' show ReportPeriodType, ReportRange;
 export '../database/daos/report_dao.dart' show ExpenseCategoryTotal;
@@ -67,6 +68,7 @@ final class PeriodReport {
     required this.sales,
     this.expenses = const [],
     this.expensesByCategory = const [],
+    this.priceAdjustments = const [],
   });
 
   final ReportPeriodType period;
@@ -89,6 +91,13 @@ final class PeriodReport {
 
   /// Active expenses grouped by category, biggest total first.
   final List<ExpenseCategoryTotal> expensesByCategory;
+
+  /// Sale lines of non-cancelled sales in the period that were sold at a
+  /// price other than the catalog price, newest first.
+  final List<SoldItem> priceAdjustments;
+
+  /// Ids of the sales that have at least one adjusted line.
+  Set<int> get adjustedSaleIds => {for (final i in priceAdjustments) i.saleId};
 
   int get salesCount => days.fold(0, (s, d) => s + d.salesCount);
   int get revenue => days.fold(0, (s, d) => s + d.revenue);
@@ -205,6 +214,7 @@ class ReportRepository {
       sales: await dao.salesInPeriod(from, to),
       expenses: await _db.expenseDao.watchExpenses(from: from, to: to).first,
       expensesByCategory: await dao.expensesByCategory(from, to),
+      priceAdjustments: await _db.saleDao.soldItems(from: from, to: to, adjustedOnly: true),
     );
   }
 

@@ -2,11 +2,15 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show Value;
+
 import '../../core/constants/app_strings.dart';
+import '../../core/constants/roles.dart';
 import '../../core/errors/domain_exceptions.dart';
 import '../../core/utils/eat_clock.dart';
 import '../../features/auth/owner_approval.dart';
 import '../database/app_database.dart';
+import '../database/daos/settings_dao.dart';
 import '../database/schema_sql.dart';
 import 'sqlite_probe.dart';
 
@@ -32,6 +36,49 @@ final class PickedBackup {
 /// Opens the system picker. Resolves to null when the Owner cancels. The time
 /// spent in the picker is not limited; only reading the file is.
 typedef BackupFilePicker = Future<PickedBackup?> Function();
+
+/// The sign-in credentials of the live database, kept across a restore.
+final class _CurrentCredentials {
+  const _CurrentCredentials({
+    required this.pinHashByRole,
+    required this.biometricEnabled,
+    required this.recovery,
+  });
+
+  /// Salted PIN hash (the salt is part of the stored value) by role name.
+  final Map<Role, String> pinHashByRole;
+  final String? biometricEnabled;
+  final ({String hash, String salt})? recovery;
+
+  static Future<_CurrentCredentials> read(AppDatabase db) async => _CurrentCredentials(
+    pinHashByRole: {
+      for (final user in await db.authDao.all()) user.role: user.pinHash,
+    },
+    biometricEnabled: await db.settingsDao.get(SettingKeys.biometricEnabled),
+    recovery: await db.settingsDao.recoveryCode(),
+  );
+
+  /// Writes the credentials onto the restored rows in one transaction.
+  /// Rows are updated, never replaced, so their ids do not change.
+  Future<void> applyTo(AppDatabase db) => db.transaction(() async {
+    for (final entry in pinHashByRole.entries) {
+      final user = await db.authDao.byRole(entry.key);
+      if (user == null) continue;
+      await db.authDao.updateUser(
+        user.id,
+        ShopUsersCompanion(pinHash: Value(entry.value), failedAttempts: const Value(0)),
+      );
+    }
+    final biometric = biometricEnabled;
+    if (biometric != null) await db.settingsDao.put(SettingKeys.biometricEnabled, biometric);
+    final current = recovery;
+    if (current == null) {
+      await db.settingsDao.clearRecoveryCode();
+    } else {
+      await db.settingsDao.putRecoveryCode(hash: current.hash, salt: current.salt);
+    }
+  });
+}
 
 /// A validated copy of the picked backup in app-private storage.
 final class RestoreCandidate {
@@ -149,13 +196,24 @@ class RestoreService {
     if (probe.userVersion > AppDatabase.currentSchemaVersion) {
       throw const BackupIntegrityException(AppStrings.backupNewerVersion);
     }
-    if (probe.userVersion < 1) {
+    if (!SchemaSql.supportedBackupVersions.contains(probe.userVersion)) {
       throw const BackupIntegrityException(AppStrings.backupNotSqlite);
     }
-    // A v1 backup has no expense tables; they are added when it is reopened.
+    // v1 and v2 backups lack newer tables and columns; Drift adds them when
+    // the restored file is reopened.
     final missing = SchemaSql.requiredTables(probe.userVersion).where((t) => !probe.tables.contains(t));
     if (missing.isNotEmpty) {
       throw BackupIntegrityException(AppStrings.backupMissingTables(missing.join(', ')));
+    }
+    if (probe.userVersion >= 3) {
+      final missingColumns = [
+        for (final entry in SchemaSql.v3Columns.entries)
+          for (final column in entry.value)
+            if (!(probe.columns[entry.key]?.contains(column) ?? false)) '${entry.key}.$column',
+      ];
+      if (missingColumns.isNotEmpty) {
+        throw BackupIntegrityException(AppStrings.backupMissingColumns(missingColumns.join(', ')));
+      }
     }
     if (probe.ownerCount != 1) {
       throw const BackupIntegrityException(AppStrings.backupNoOwner);
@@ -168,6 +226,12 @@ class RestoreService {
   }
 
   /// Replaces the live database with [candidate] (R20.6, R20.7).
+  ///
+  /// With [preserveCurrentPins] (the default) the Owner and Staff PINs, the
+  /// biometric choice and the Owner Recovery Code of this phone are read before
+  /// the live database closes and written onto the restored shop_users rows
+  /// in place, so shop_users.id and every sale or expense pointing at it stay
+  /// valid. Without it the PINs inside the backup apply.
   ///
   /// Order, so nothing opens the live file while it is replaced:
   /// 1. check the candidate again;
@@ -187,6 +251,7 @@ class RestoreService {
     RestoreSession session,
     RestoreCandidate candidate, {
     Future<void> Function()? beforeSwap,
+    bool preserveCurrentPins = true,
   }) async {
     _requireOpen(session);
     session._finished = true;
@@ -201,6 +266,7 @@ class RestoreService {
     stage = AppStrings.restoreStageFlushing;
     return _bounded(() => stage, () async {
       final old = _liveDb();
+      final credentials = preserveCurrentPins ? await _CurrentCredentials.read(old) : null;
       await _checkpoint(old);
 
       stage = AppStrings.restoreStageClosing;
@@ -222,6 +288,7 @@ class RestoreService {
         stage = AppStrings.restoreStageReopening;
         final db = await _reopen();
         await _requireHealthy(db);
+        await credentials?.applyTo(db);
         return db;
       } catch (_) {
         stage = AppStrings.restoreStageRollingBack;

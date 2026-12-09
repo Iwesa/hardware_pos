@@ -145,6 +145,7 @@ void main() {
               productId: productIds[i % _productCount],
               quantity: StockQty.one,
               unitPrice: 1500,
+              originalUnitPrice: 1500,
               unitCostPrice: 1000,
               lineTotal: 1500,
             ),

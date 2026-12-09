@@ -7,6 +7,7 @@ import 'package:hardware_pos/core/errors/domain_exceptions.dart';
 import 'package:hardware_pos/core/utils/eat_clock.dart';
 import 'package:hardware_pos/core/utils/stock_qty.dart';
 import 'package:hardware_pos/data/database/app_database.dart';
+import 'package:hardware_pos/data/database/daos/audit_dao.dart';
 import 'package:hardware_pos/data/repositories/inventory_repository.dart';
 import 'package:hardware_pos/data/repositories/payment_support.dart';
 import 'package:hardware_pos/data/repositories/sales_models.dart';
@@ -77,13 +78,11 @@ void main() {
     List<CheckoutLine> lines, {
     List<Tender> tenders = const [],
     int? customerId,
-    OwnerApproval? approval,
     int? recordedBy,
   }) => CheckoutRequest(
     lines: lines,
     tenders: tenders,
     customerId: customerId,
-    priceApproval: approval,
     recordedBy: recordedBy ?? users.staffId,
   );
 
@@ -378,63 +377,47 @@ void main() {
     });
   });
 
-  group('price overrides (Owner gate)', () {
+  group('price adjustments (no PIN, audited)', () {
     List<CheckoutLine> discounted() => [CheckoutLine(productId: cement, quantity: q('2'), unitPrice: 700)];
 
-    test('a different price without approval is refused', () async {
-      await expectLater(
-        sales.checkout(request(discounted(), tenders: [const Tender.cash(1400)])),
-        throwsA(_unauthorized(UnauthorizedReason.missingApproval)),
-      );
-      expect(await countRows('sales'), 0);
-    });
-
-    test('a valid approval allows it and is spent', () async {
-      final approval = fakeOwnerApproval(OwnerAction.priceOverride, now: clock.now());
+    test('a different price needs no approval and keeps the catalog price on the line', () async {
       final sale = await sales.checkout(
-        request(discounted(), tenders: [const Tender.cash(1400)], approval: approval),
+        request(discounted(), tenders: [const Tender.cash(1400)]),
       );
       expect(sale.totalAmount, 1400);
-      expect((await db.saleDao.itemsForSale(sale.id)).single.unitPrice, 700);
-      expect(approval.isUsed, isTrue);
+      final item = (await db.saleDao.itemsForSale(sale.id)).single;
+      expect(item.unitPrice, 700);
+      expect(item.originalUnitPrice, 750);
     });
 
-    test('a failed sale does not spend the approval', () async {
-      final approval = fakeOwnerApproval(OwnerAction.priceOverride, now: clock.now());
-      await expectLater(
-        sales.checkout(request(discounted(), approval: approval)),
-        throwsA(isA<CustomerRequiredException>()),
+    test('an adjusted line writes one audit_log record naming the sale and both prices', () async {
+      final sale = await sales.checkout(
+        request(discounted(), tenders: [const Tender.cash(1400)], recordedBy: users.staffId),
       );
-      expect(approval.isUsed, isFalse);
+      final item = (await db.saleDao.itemsForSale(sale.id)).single;
+      final entries = await db.auditDao.forAction(AuditActions.priceAdjusted);
+      expect(entries, hasLength(1));
+      expect(entries.single.entityType, AuditActions.saleItemEntity);
+      expect(entries.single.entityId, item.id);
+      expect(entries.single.recordedBy, users.staffId);
+      expect(entries.single.details, contains(sale.saleNumber));
+      expect(entries.single.details, contains('KES 750'));
+      expect(entries.single.details, contains('KES 700'));
     });
 
-    test('wrong-action and expired approvals are refused', () async {
-      await expectLater(
-        sales.checkout(
-          request(
-            discounted(),
-            tenders: [const Tender.cash(1400)],
-            approval: fakeOwnerApproval(OwnerAction.changePrice, now: clock.now()),
-          ),
+    test('a price above the catalog price is an adjustment too', () async {
+      final sale = await sales.checkout(
+        request(
+          [CheckoutLine(productId: cement, quantity: q('1'), unitPrice: 800)],
+          tenders: [const Tender.cash(800)],
         ),
-        throwsA(_unauthorized(UnauthorizedReason.wrongActionApproval)),
       );
-      await expectLater(
-        sales.checkout(
-          request(
-            discounted(),
-            tenders: [const Tender.cash(1400)],
-            approval: fakeOwnerApproval(
-              OwnerAction.priceOverride,
-              now: clock.now().subtract(const Duration(minutes: 2)),
-            ),
-          ),
-        ),
-        throwsA(_unauthorized(UnauthorizedReason.expiredApproval)),
-      );
+      final item = (await db.saleDao.itemsForSale(sale.id)).single;
+      expect((item.unitPrice, item.originalUnitPrice), (800, 750));
+      expect(await db.auditDao.forAction(AuditActions.priceAdjusted), hasLength(1));
     });
 
-    test('selling at the current selling price needs no approval', () async {
+    test('selling at the catalog price writes no audit record', () async {
       final sale = await sales.checkout(
         request(
           [CheckoutLine(productId: cement, quantity: q('1'), unitPrice: 750)],
@@ -442,9 +425,44 @@ void main() {
         ),
       );
       expect(sale.status, SaleStatus.completed);
+      final item = (await db.saleDao.itemsForSale(sale.id)).single;
+      expect(item.originalUnitPrice, item.unitPrice);
+      expect(await db.auditDao.forAction(AuditActions.priceAdjusted), isEmpty);
+    });
+
+    test('a zero or negative price is refused and nothing is written', () async {
+      for (final price in [0, -5]) {
+        await expectLater(
+          sales.checkout(
+            request([CheckoutLine(productId: cement, quantity: q('1'), unitPrice: price)]),
+          ),
+          throwsA(isA<ValidationException>()),
+        );
+      }
+      expect(await countRows('sales'), 0);
+      expect(await countRows('audit_log'), 0);
+    });
+
+    test('a failed sale rolls back its audit record', () async {
+      await expectLater(
+        sales.checkout(request(discounted())), // unpaid and no customer
+        throwsA(isA<CustomerRequiredException>()),
+      );
+      expect(await countRows('audit_log'), 0);
+    });
+
+    test('receipt lines and sold items report the adjustment', () async {
+      final sale = await sales.checkout(
+        request(discounted(), tenders: [const Tender.cash(1400)]),
+      );
+      final receipt = await sales.receipt(sale.id);
+      expect(receipt.lines.single.isPriceAdjusted, isTrue);
+      expect(receipt.lines.single.originalUnitPrice, 750);
+      final adjusted = await sales.priceAdjustedItems();
+      expect(adjusted.single.saleNumber, sale.saleNumber);
+      expect(adjusted.single.originalUnitPrice, 750);
     });
   });
-
   group('T3: M-Pesa codes', () {
     test('codes are trimmed and uppercased before validation and storage', () async {
       final sale = await sales.checkout(

@@ -4,12 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/errors/error_messages.dart';
 import '../../core/utils/eat_clock.dart';
-import '../../shared/widgets/confirmation_dialog.dart';
 import '../../shared/widgets/owner_pin_dialog.dart';
 import '../auth/auth_providers.dart';
 import '../auth/owner_approval.dart';
 import '../auth/session.dart';
 import 'backup_providers.dart';
+import 'restore_confirm_dialog.dart';
 
 /// Owner-only backup and restore (R19, R20).
 class BackupSection extends ConsumerStatefulWidget {
@@ -76,21 +76,19 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
       if (candidate == null || !mounted) return;
 
       final newest = candidate.newestSaleDate;
-      final ok = await ConfirmationDialog.show(
+      final keepPins = await RestoreConfirmDialog.show(
         context,
-        title: AppStrings.restoreConfirmTitle,
         message: AppStrings.restoreConfirmMessage(
           newest == null ? AppStrings.restoreNoSales : EatTime.formatDate(newest),
           candidate.productCount,
         ),
-        confirmLabel: AppStrings.restoreReplace,
-        destructive: true,
       );
-      if (!ok) return;
+      if (keepPins == null) return;
 
       await service.restore(
         session,
         candidate,
+        preserveCurrentPins: keepPins,
         beforeSwap: () async {
           // The router now shows only the static restoring screen, and
           // everyone signs in again afterwards (R20.8). Every screen reading

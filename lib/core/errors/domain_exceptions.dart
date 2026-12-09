@@ -56,6 +56,7 @@ String maskMpesaCode(String code) {
 
 enum UnauthorizedReason {
   wrongPin,
+  wrongRecoveryCode,
   lockedOut,
   notOwner,
   missingApproval,

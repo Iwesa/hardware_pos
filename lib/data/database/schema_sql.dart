@@ -58,9 +58,35 @@ abstract final class SchemaSql {
   /// `user_version` is 2 or more; older backups get them on upgrade.
   static const List<String> v2TableNames = ['expense_categories', 'expenses'];
 
+  /// Tables added in schema v3. Needed only when `user_version` is 3.
+  static const List<String> v3TableNames = ['audit_log'];
+
+  /// Columns added in schema v3, by table. A v3 backup must have them; v1 and
+  /// v2 backups get them on upgrade.
+  static const Map<String, List<String>> v3Columns = {
+    'app_settings': ['owner_recovery_code_hash', 'owner_recovery_code_salt'],
+    'sale_items': ['original_unit_price'],
+  };
+
+  /// Column additions for the v2 to v3 upgrade. The audit table is created
+  /// separately with `createTable`. Existing sale lines keep the price they
+  /// were sold at as their catalog price.
+  static const List<String> v3UpgradeStatements = [
+    'ALTER TABLE app_settings ADD COLUMN owner_recovery_code_hash TEXT NULL',
+    'ALTER TABLE app_settings ADD COLUMN owner_recovery_code_salt TEXT NULL',
+    'ALTER TABLE sale_items ADD COLUMN original_unit_price INTEGER NOT NULL DEFAULT 0',
+    'UPDATE sale_items SET original_unit_price = unit_price',
+  ];
+
+  /// `user_version` values a backup may have.
+  static const List<int> supportedBackupVersions = [1, 2, 3];
+
   /// Tables every backup must contain, by schema version (R20.3).
-  static List<String> requiredTables(int userVersion) =>
-      [...tableNames, if (userVersion >= 2) ...v2TableNames];
+  static List<String> requiredTables(int userVersion) => [
+    ...tableNames,
+    if (userVersion >= 2) ...v2TableNames,
+    if (userVersion >= 3) ...v3TableNames,
+  ];
 
   /// Every table a valid v1 backup must contain (R20.3).
   static const List<String> tableNames = [

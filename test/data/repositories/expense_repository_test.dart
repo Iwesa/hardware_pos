@@ -338,6 +338,11 @@ void main() {
       );
       expect(owner.ownerId, isPositive);
       for (final s in [
+        // Schema v3 objects, so the file is what a v1 release wrote.
+        'ALTER TABLE sale_items DROP COLUMN original_unit_price',
+        'ALTER TABLE app_settings DROP COLUMN owner_recovery_code_hash',
+        'ALTER TABLE app_settings DROP COLUMN owner_recovery_code_salt',
+        'DROP TABLE audit_log',
         'DROP TRIGGER trg_expenses_no_delete',
         'DROP INDEX idx_expenses_date_status',
         'DROP INDEX ux_expense_categories_name',
@@ -364,7 +369,7 @@ void main() {
       expect((await upgraded.select(upgraded.products).getSingle()).currentStock.format(), '7');
       expect(await upgraded.select(upgraded.customers).get(), hasLength(1));
       expect(await upgraded.select(upgraded.shopUsers).get(), hasLength(2));
-      expect(await userVersion(upgraded), 2);
+      expect(await userVersion(upgraded), AppDatabase.currentSchemaVersion);
 
       final cats = await upgraded.expenseDao.watchCategories().first;
       expect(cats.map((c) => c.name), SchemaSql.defaultExpenseCategories);

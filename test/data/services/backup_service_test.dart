@@ -1,3 +1,8 @@
+// File-backed SQLite is slow on some Windows machines (antivirus scans), and the
+// full suite runs files in parallel.
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'dart:async';
 import 'dart:io';
 

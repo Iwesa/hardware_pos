@@ -145,13 +145,23 @@ void main() {
       await h.enter(AppStrings.confirmOwnerPinLabel, '1234');
       await h.enter(AppStrings.staffPinLabel, '5678');
       await h.enter(AppStrings.confirmStaffPinLabel, '9999');
-      await h.tap(find.text(AppStrings.finishSetup));
+      await h.tap(find.byKey(const ValueKey('setup-continue')));
       expect(find.text(AppStrings.pinMismatch), findsOneWidget);
       expect(await h.real(() => h.db.authDao.all()), isEmpty);
 
       await h.enter(AppStrings.confirmStaffPinLabel, '5678');
-      await h.tap(find.text(AppStrings.finishSetup));
+      await h.tap(find.byKey(const ValueKey('setup-continue')));
+
+      // --- The Owner Recovery Code must be confirmed as saved before finishing.
+      expect(find.text(AppStrings.recoveryCodeTitle), findsWidgets);
+      final code = tester.widget<SelectableText>(find.byKey(const ValueKey('recovery-code'))).data!;
+      expect(RegExp(r'^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$').hasMatch(code), isTrue);
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('recovery-confirm'))).onPressed, isNull);
+      expect(await h.real(() => h.db.authDao.all()), isEmpty, reason: 'nothing saved before confirming');
+      await h.tap(find.byKey(const ValueKey('recovery-saved')));
+      await h.tap(find.byKey(const ValueKey('recovery-confirm')));
       await h.settle();
+      expect(await h.real(() => h.db.settingsDao.recoveryCode()), isNotNull);
 
       // --- Signed in as Owner on the dashboard.
       expect(find.text(AppStrings.welcome('Owner')), findsOneWidget);
@@ -234,7 +244,8 @@ void main() {
     await h.typePin('5678');
     await h.tap(find.byKey(const ValueKey('open-settings')));
 
-    expect(find.text(AppStrings.changeMyPin), findsOneWidget);
+    expect(find.text(AppStrings.changeStaffPin), findsOneWidget);
+    expect(find.text(AppStrings.regenerateRecoveryCode), findsNothing);
     expect(find.text(AppStrings.resetStaffPin), findsNothing);
     expect(find.byKey(const ValueKey('lock-timeout')), findsNothing);
     expect(find.byKey(const ValueKey('biometric-switch')), findsNothing);

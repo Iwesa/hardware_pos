@@ -454,7 +454,7 @@ flowchart LR
 ## 5. Authentication and Owner approval (`features/auth`, `AuthRepository`)
 
 ```dart
-enum OwnerAction { changePrice, negativeAdjustment, priceOverride, cancelSale, refundDeposit, restoreBackup, resetStaffPin }
+enum OwnerAction { changePrice, negativeAdjustment, priceOverride /* reservation hold prices only since Phase 9 */, cancelSale, refundDeposit, restoreBackup, resetStaffPin, regenerateRecoveryCode, addExpenseCategory, editExpense, voidExpense }
 
 final class OwnerApproval {
   OwnerApproval._(this.action, this.ownerId, this.expiresAt);
@@ -529,7 +529,7 @@ Pre-transaction (no DB access beyond reads that are repeated inside):
 `db.transaction`:
 1. `now = clock.now()`.
 2. Load each product. Throw `NotFoundException` if missing or inactive.
-3. For each line, `price = line.unitPrice ?? product.sellingPrice`. If any `price != product.sellingPrice`, require `priceApproval` and `verify(priceOverride)`. The approval is `consume`d only after every other step succeeds, so a failed sale does not spend it.
+3. For each line, `price = line.unitPrice ?? product.sellingPrice` (must be > 0). Since Phase 9 a different price needs no approval; it is stored with `original_unit_price = product.sellingPrice` and audited (section 13.7).
 4. `lineTotal = qty.priceFor(price)`. `total = sum(lineTotal)`. `total > 0` or throw `ValidationException`.
 5. Validate tenders: each `amount > 0`. `sum(tenders) <= total` else `OverpaymentException`. Compute `paid = sum`, `balance = total - paid`.
 6. If `balance > 0`: `customerId` must be non-null and exist, else `CustomerRequiredException`.
@@ -846,5 +846,48 @@ Harness (`test/helpers/test_db.dart`): `AppDatabase(NativeDatabase.memory())`, a
 | R15 | 4.1, 6.2 |
 | R16, R17 | 7 |
 | R18 | 8.3 |
-| R19, R20 | 8.1, 8.2 |
+| R19, R20 | 8.1, 8.2, 13.5 |
 | R21 | 1, 3.1, 9, 10, 11 |
+| Phase 9 (PIN recovery, restore PINs, Items Sold, price adjustments) | 13 |
+
+## 13. Phase 9: PIN recovery, restore PIN preservation, Items Sold and PIN-free price adjustments (schema v3)
+
+### 13.1 Schema v3 and migration
+- `AppDatabase.currentSchemaVersion = 3`. `onUpgrade` runs every step after `from`: `from < 2` creates the expense tables (Phase 7), then `from < 3` runs `SchemaSql.v3UpgradeStatements` and creates `audit_log`. Drift runs the whole upgrade in one transaction, so a failure leaves the old file unchanged.
+- `app_settings` gains nullable `owner_recovery_code_hash` and `owner_recovery_code_salt` (TEXT). Only the row with key `owner_recovery_code` fills them (`SettingsDao.recoveryCode`, `putRecoveryCode`, `clearRecoveryCode`, `watchHasRecoveryCode`). The hash uses the `PinHasher` format `v1$<iterations>$<salt>$<hash>`; the salt column repeats the embedded salt.
+- `sale_items.original_unit_price INTEGER NOT NULL` holds the catalog `selling_price` at checkout. The upgrade adds it with `DEFAULT 0` and then runs `UPDATE sale_items SET original_unit_price = unit_price`, so historical lines are never flagged as adjusted. Converted reservations write the agreed hold price into both columns.
+- `audit_log(id, action, entity_type, entity_id, details, recorded_by -> shop_users, created_at)`. Today it only holds `action = 'price_adjusted'`, `entity_type = 'sale_item'`.
+- Restore validation (`RestoreService.validate`) accepts `user_version` in `SchemaSql.supportedBackupVersions = [1, 2, 3]`. Required tables depend on the version (`audit_log` only for 3). For version 3 it also checks the columns in `SchemaSql.v3Columns` through `ProbeResult.columns` (`PRAGMA table_info`). v1 and v2 backups are upgraded by `onUpgrade` when the restored file is reopened.
+
+### 13.2 Owner Recovery Code
+- `RecoveryCodeGenerator` (`core/utils/recovery_code.dart`) draws 12 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` with `Random.secure()` and shows them as `XXXX-XXXX-XXXX`. `normalize` upper-cases and strips dashes and spaces before hashing or checking.
+- Hashing uses `PinHasher.hashSecret` (the same salted PBKDF2-HMAC-SHA256 as PINs, without the 4 to 6 digit check). Only the hash and salt are stored; the code is shown once.
+- First-run setup has two steps: shop details and PINs, then the code with an "I have saved this code" checkbox. **Finish setup** stays disabled until it is ticked, and `completeSetup(..., recoveryCode:)` stores the hash in the same transaction as the profiles.
+- An upgraded shop has no code. Owner Settings shows a "Set up PIN recovery" card with **Generate Recovery Code** until one exists.
+- `AuthRepository.regenerateRecoveryCode(approval)` needs `OwnerAction.regenerateRecoveryCode` (Owner PIN dialog), replaces the stored hash and returns the new code. The previous code stops working.
+
+### 13.3 Forgotten Owner PIN
+- **Forgot Owner PIN?** (48 dp `TextButton`) appears on the Owner PIN screen only and opens `ForgotOwnerPinScreen` (code, new PIN, confirm).
+- `AuthRepository.resetOwnerPinWithRecoveryCode(code, newPin)` validates the new PIN first, then runs the shared lockout engine (`_verifyCredential`) against the Owner row with the code as the credential. A wrong code is a failed attempt (`UnauthorizedReason.wrongRecoveryCode`); five in a row lock the Owner profile with the same escalating durations; a locked profile rejects even the correct code. Wrong PINs and wrong codes share the counter.
+- On success, in one transaction: the new Owner PIN hash, `failed_attempts = 0`, `lockout_level = 0`, `locked_until = null`, and a fresh code replacing the used one. The screen shows the fresh code once, behind the same "saved" checkbox, then returns to PIN entry.
+
+### 13.4 Security & PINs (Settings)
+- Owner: **Change Owner PIN** (current PIN), **Reset Staff PIN** (Owner PIN dialog, clears the Staff lockout), **Regenerate Recovery Code** (Owner PIN dialog, code shown once).
+- Staff: **Change Staff PIN** (current PIN). Staff never sees the recovery or reset items.
+
+### 13.5 Keeping this phone's PINs on restore
+- `RestoreService.restore(session, candidate, {beforeSwap, preserveCurrentPins = true})`. Before the WAL checkpoint and close, `_CurrentCredentials.read` captures each role's `pin_hash` (the salt is inside it), the `biometric_enabled` setting, and the recovery hash and salt.
+- After the swap, the reopen (with migrations) and `integrity_check`, `applyTo` updates the restored `shop_users` rows **in place by role** (`pin_hash`, `failed_attempts = 0`). `shop_users.id` and every `recorded_by` foreign key in the backup stay valid even when the ids differ from this phone. It also writes the biometric setting and this phone's recovery hash and salt, or clears the backup's code if this phone had none. A failure here rolls back like any other post-swap failure.
+- `RestoreConfirmDialog` adds the switch **Keep this phone's current Owner & Staff PINs** (on by default) with help text saying that turning it off uses the PINs inside the backup file. Cancel resolves to null.
+
+### 13.6 Items Sold history
+- `SalesListScreen` has a `SegmentedButton` with **Receipts** and **Items Sold** (48 dp segments).
+- `SaleDao.soldItemsSql` joins `sale_items`, `sales` and `products`, left-joins `customers`, keeps `s.status <> 'cancelled'`, and applies optional `sale_date` bounds, an optional `LIKE` on the product name (`%`, `_` and `\` escaped) and an optional "adjusted only" filter, `ORDER BY s.created_at DESC, si.id DESC`. Values are bound, never interpolated. Rows map to `SoldItem` (product, unit, quantity, sold and catalog prices, line total, sale number and id, sale time, customer name).
+- Filters: a product-name search field and **Today**, **This Week**, **This Month**, **All** chips (`SoldItemsPeriod`), using the EAT boundaries of `ReportRange` (21:00 UTC midnight, Monday weeks). The screen resolves the period against the clock on each build, and `soldItemsProvider` (`autoDispose.family`) is keyed by the resolved bounds, so "Today" moves to the new day after midnight.
+- Each row shows the product, `qty unit x KES price`, line total, sale number, EAT time, customer if any, and **Price adjusted (Was KES X)** when `unit_price != original_unit_price`. Tapping opens `/sales/:id`.
+
+### 13.7 PIN-free checkout price adjustments
+- Checkout no longer uses `OwnerAction.priceOverride`. `CartNotifier.setPrice(productId, price)` accepts any positive whole-shilling price without approval; zero and negative prices raise `ValidationException`. `CartLine.originalUnitPrice` keeps the catalog price from when the product was added. `CheckoutRequest` no longer has `priceApproval`.
+- `SalesRepository.checkout` stores `original_unit_price = product.sellingPrice` on every line. For each line whose price differs it inserts an `audit_log` row (`price_adjusted`, `sale_item`, item id, `S-... | product | KES was -> KES now`, `recorded_by`) in the same transaction, so a failed checkout rolls it back.
+- The **Price adjusted (Was KES X)** tag appears in the cart, the receipt text and PDF, the Items Sold tab, and the Owner Reports: a tag on the sale in the daily sales list, plus a "Price adjustments" section for every period, also in the CSV and PDF exports. `PeriodReport.priceAdjustments` lists the adjusted lines of non-cancelled sales in the period.
+- Reservation hold prices are unchanged: a different agreed hold price still needs the Owner PIN when the hold is created.

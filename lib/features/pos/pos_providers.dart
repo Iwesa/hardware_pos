@@ -38,6 +38,16 @@ final recentSalesProvider = StreamProvider<List<Sale>>(
   (ref) => ref.watch(salesRepositoryProvider).watchRecentSales(),
 );
 
+/// Items Sold history for a search text and EAT bounds (null = open), newest
+/// first. The screen resolves the period against the clock on every build, so
+/// "Today" moves to the new day after midnight instead of reusing a cached range.
+final soldItemsProvider = StreamProvider.autoDispose
+    .family<List<SoldItem>, ({String search, DateTime? from, DateTime? to})>(
+      (ref, filter) => ref
+          .watch(salesRepositoryProvider)
+          .watchSoldItems(from: filter.from, to: filter.to, search: filter.search),
+    );
+
 class CustomerQueryNotifier extends Notifier<String> {
   @override
   String build() => '';

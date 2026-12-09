@@ -51,6 +51,9 @@ abstract final class ReceiptBuilder {
       buffer
         ..writeln(line.productName)
         ..writeln(lineDetail(line));
+      if (line.isPriceAdjusted) {
+        buffer.writeln('  ${AppStrings.priceAdjustedWas(formatKes(line.originalUnitPrice))}');
+      }
     }
     buffer
       ..writeln(_rule)
@@ -125,6 +128,11 @@ abstract final class ReceiptBuilder {
                 '${line.quantity.format()} ${line.unit.label} x ${formatKes(line.unitPrice)}',
                 formatKes(line.lineTotal),
               ),
+              if (line.isPriceAdjusted)
+                pw.Text(
+                  AppStrings.priceAdjustedWas(formatKes(line.originalUnitPrice)),
+                  style: const pw.TextStyle(fontSize: 8),
+                ),
               pw.SizedBox(height: 3),
             ],
             pw.Divider(),

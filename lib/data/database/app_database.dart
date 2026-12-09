@@ -10,6 +10,7 @@ import '../../core/constants/units.dart';
 import '../../core/utils/stock_qty.dart';
 import 'converters/movement_type_converter.dart';
 import 'converters/stock_qty_converter.dart';
+import 'daos/audit_dao.dart';
 import 'daos/auth_dao.dart';
 import 'daos/customer_dao.dart';
 import 'daos/dashboard_dao.dart';
@@ -23,6 +24,7 @@ import 'daos/sale_dao.dart';
 import 'daos/settings_dao.dart';
 import 'schema_sql.dart';
 import 'tables/app_settings.dart';
+import 'tables/audit_log.dart';
 import 'tables/customers.dart';
 import 'tables/expenses.dart';
 import 'tables/payments.dart';
@@ -48,6 +50,7 @@ part 'app_database.g.dart';
     Payments,
     ExpenseCategories,
     Expenses,
+    AuditLog,
   ],
   daos: [
     AuthDao,
@@ -61,14 +64,16 @@ part 'app_database.g.dart';
     DashboardDao,
     ReportDao,
     ExpenseDao,
+    AuditDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   /// Tests: `AppDatabase(NativeDatabase.memory())`.
   AppDatabase(super.executor);
 
-  /// v1: Phases 1 to 6. v2: expense categories and expenses.
-  static const int currentSchemaVersion = 2;
+  /// v1: Phases 1 to 6. v2: expense categories and expenses. v3: Owner recovery
+  /// code columns, sale_items.original_unit_price and the audit log.
+  static const int currentSchemaVersion = 3;
 
   Future<void>? _closing;
 
@@ -131,6 +136,13 @@ class AppDatabase extends _$AppDatabase {
           await customStatement(statement);
         }
         await _seedExpenseCategories();
+      }
+      if (from < 3) {
+        // v3: recovery code, original price per sale line, audit log.
+        for (final statement in SchemaSql.v3UpgradeStatements) {
+          await customStatement(statement);
+        }
+        await m.createTable(auditLog);
       }
     },
     beforeOpen: (details) async {

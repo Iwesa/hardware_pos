@@ -17,6 +17,7 @@ String describeError(Object error) {
     InvalidMpesaCodeException() => AppStrings.invalidMpesaCode,
     UnauthorizedPinException e => switch (e.reason) {
       UnauthorizedReason.wrongPin => AppStrings.incorrectPin,
+      UnauthorizedReason.wrongRecoveryCode => AppStrings.incorrectRecoveryCode,
       UnauthorizedReason.lockedOut => AppStrings.lockedOut(e.remaining ?? Duration.zero),
       UnauthorizedReason.notOwner => AppStrings.incorrectOwnerPin,
       UnauthorizedReason.missingApproval => AppStrings.ownerApprovalRequired,

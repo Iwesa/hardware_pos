@@ -82,15 +82,14 @@ void main() {
     await _checkScreen(tester, 'quantity keypad');
     await h.typeKeys('2.5', then: const ValueKey('qty-ok'));
 
-    // Owner PIN dialog from a price change.
+    // A price change needs no PIN and leaves a Price adjusted tag.
     await h.tap(find.byKey(ValueKey('edit-price-$cement')));
+    await _checkScreen(tester, 'price dialog');
     await h.enter(find.byType(TextFormField).last, '700');
     await h.tap(find.byKey(const ValueKey('price-ok')));
-    expect(find.text(AppStrings.ownerApprovalTitle), findsOneWidget);
-    await _checkScreen(tester, 'Owner PIN dialog');
-    await h.typePin('1234');
-    expect(find.text(AppStrings.priceOverridden), findsOneWidget);
-    await _checkScreen(tester, 'cart after override');
+    expect(find.text(AppStrings.ownerApprovalTitle), findsNothing);
+    expect(find.byKey(ValueKey('price-adjusted-$cement')), findsOneWidget);
+    await _checkScreen(tester, 'cart after price adjustment');
 
     // Checkout with cash change and an M-Pesa row.
     await h.tap(find.byKey(const ValueKey('go-checkout')));

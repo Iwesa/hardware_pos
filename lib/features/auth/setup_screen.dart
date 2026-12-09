@@ -8,6 +8,7 @@ import '../../core/constants/validation.dart';
 import '../../core/errors/error_messages.dart';
 import '../../data/providers.dart';
 import 'auth_providers.dart';
+import 'recovery_code_panel.dart';
 import 'session.dart';
 
 /// First-run setup (R1.1): shop details and the two PINs.
@@ -29,6 +30,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   bool _busy = false;
   String? _error;
 
+  /// The Owner Recovery Code shown in the second step. It is only stored once
+  /// the Owner confirms it was saved.
+  String? _recoveryCode;
+
   @override
   void dispose() {
     for (final c in [
@@ -44,8 +49,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  void _review() {
     if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _recoveryCode = ref.read(authRepositoryProvider).newRecoveryCode();
+      _error = null;
+    });
+  }
+
+  Future<void> _submit() async {
+    final code = _recoveryCode;
+    if (code == null) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -56,6 +70,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         shopPhone: _shopPhone.text,
         ownerPin: _ownerPin.text,
         staffPin: _staffPin.text,
+        recoveryCode: code,
       );
       await ref.read(sessionProvider.notifier).signIn(Role.owner, _ownerPin.text);
       ref.invalidate(setupCompleteProvider);
@@ -95,8 +110,47 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
   }
 
+  Widget _recoveryStep(BuildContext context, String code) {
+    return Scaffold(
+      appBar: AppBar(title: const Text(AppStrings.recoveryCodeTitle)),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  RecoveryCodePanel(
+                    code: code,
+                    confirmLabel: AppStrings.finishSetup,
+                    busy: _busy,
+                    onConfirmed: _submit,
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  ],
+                  TextButton(
+                    key: const ValueKey('recovery-back'),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: _busy ? null : () => setState(() => _recoveryCode = null),
+                    child: const Text(AppStrings.recoveryCodeBack),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final code = _recoveryCode;
+    if (code != null) return _recoveryStep(context, code);
     return Scaffold(
       appBar: AppBar(title: const Text(AppStrings.setupTitle)),
       body: SafeArea(
@@ -154,13 +208,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     ],
                     const SizedBox(height: 20),
                     FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      child: _busy
-                          ? const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text(AppStrings.finishSetup),
+                      key: const ValueKey('setup-continue'),
+                      onPressed: _busy ? null : _review,
+                      child: const Text(AppStrings.setupContinue),
                     ),
                   ],
                 ),

@@ -9,6 +9,7 @@ enum OwnerAction {
   refundDeposit,
   restoreBackup,
   resetStaffPin,
+  regenerateRecoveryCode,
   addExpenseCategory,
   editExpense,
   voidExpense,

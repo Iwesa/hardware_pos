@@ -29,16 +29,28 @@ class PinHasher {
   /// Throws [ValidationException] when [pin] is not 4 to 6 digits.
   String hash(String pin) {
     _requireValidPin(pin);
+    return hashSecret(pin);
+  }
+
+  /// Hashes any secret (the Owner Recovery Code) with the same salted,
+  /// iterated scheme and no format check. [verify] checks the result.
+  String hashSecret(String secret) {
     final salt = Uint8List.fromList(
       List<int>.generate(_saltLength, (_) => _random.nextInt(256)),
     );
-    final derived = _derive(pin, salt, iterations);
+    final derived = _derive(secret, salt, iterations);
     return [
       _version,
       '$iterations',
       base64.encode(salt),
       base64.encode(derived),
     ].join(_separator);
+  }
+
+  /// The base64 salt inside a stored hash, or null for a malformed value.
+  static String? saltOf(String stored) {
+    final parts = stored.split(_separator);
+    return parts.length == 4 && parts[0] == _version ? parts[2] : null;
   }
 
   /// Constant-time comparison. Returns false for malformed stored values.

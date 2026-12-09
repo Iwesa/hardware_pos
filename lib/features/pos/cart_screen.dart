@@ -8,12 +8,10 @@ import '../../core/utils/kes.dart';
 import '../../core/utils/stock_qty.dart';
 import '../../shared/widgets/amount_row.dart';
 import '../../shared/widgets/kes_widgets.dart';
-import '../../shared/widgets/owner_pin_dialog.dart';
 import '../../shared/widgets/qty_keypad_dialog.dart';
-import '../auth/owner_approval.dart';
 import 'cart.dart';
 
-/// Cart lines: quantity (keypad), price override (Owner PIN) and removal.
+/// Cart lines: quantity (keypad), price adjustment (no PIN) and removal.
 class CartScreen extends ConsumerWidget {
   const CartScreen({super.key});
 
@@ -117,13 +115,7 @@ class _CartLineTile extends ConsumerWidget {
     if (price == null || !context.mounted) return;
     final notifier = ref.read(cartProvider.notifier);
     try {
-      if (price == line.product.sellingPrice) {
-        notifier.setPrice(line.productId, price);
-        return;
-      }
-      final approval = await OwnerPinDialog.show(context, OwnerAction.priceOverride);
-      if (approval == null) return; // cancelled: price unchanged
-      notifier.setPrice(line.productId, price, approval: approval);
+      notifier.setPrice(line.productId, price);
     } catch (e) {
       if (context.mounted) _snack(context, describeError(e));
     }
@@ -152,8 +144,12 @@ class _CartLineTile extends ConsumerWidget {
             ],
           ),
           Text(AppStrings.lineSummary(line.quantity.format(), unit, formatKes(line.unitPrice))),
-          if (line.isPriceOverride)
-            Text(AppStrings.priceOverridden, style: TextStyle(color: theme.colorScheme.tertiary)),
+          if (line.isPriceAdjusted)
+            Text(
+              AppStrings.priceAdjustedWas(formatKes(line.originalUnitPrice)),
+              key: ValueKey('price-adjusted-${line.productId}'),
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.tertiary),
+            ),
           if (available != null)
             Text(
               AppStrings.overAvailable(available!.format(), unit),
@@ -218,9 +214,9 @@ class _PriceDialogState extends State<_PriceDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            KesField(controller: _controller, label: AppStrings.priceLabel),
+            KesField(controller: _controller, label: AppStrings.priceLabel, allowZero: false),
             const SizedBox(height: 8),
-            const Text(AppStrings.priceChangeNote),
+            const Text(AppStrings.priceAdjustNote),
           ],
         ),
       ),
@@ -230,7 +226,7 @@ class _PriceDialogState extends State<_PriceDialog> {
           key: const ValueKey('price-ok'),
           onPressed: () {
             if (!_formKey.currentState!.validate()) return;
-            Navigator.of(context).pop(KesField.parse(_controller.text));
+            Navigator.of(context).pop(KesField.parse(_controller.text, allowZero: false));
           },
           child: const Text(AppStrings.ok),
         ),

@@ -10,8 +10,6 @@ import '../../data/providers.dart';
 import '../../shared/widgets/amount_row.dart';
 import '../../shared/widgets/kes_widgets.dart';
 import '../../shared/widgets/mpesa_code_field.dart';
-import '../../shared/widgets/owner_pin_dialog.dart';
-import '../auth/owner_approval.dart';
 import '../auth/session.dart';
 import '../customers/customer_picker.dart';
 import 'cart.dart';
@@ -68,12 +66,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     if (user == null) return;
     final notifier = ref.read(cartProvider.notifier);
 
-    // Overrides approved earlier may have expired (60 s): ask again if so.
-    if (ref.read(cartProvider).hasPriceOverride && !notifier.hasUsableApproval()) {
-      final approval = await OwnerPinDialog.show(context, OwnerAction.priceOverride);
-      if (approval == null || !mounted) return;
-      notifier.setPriceApproval(approval);
-    }
 
     final cart = ref.read(cartProvider);
     setState(() {

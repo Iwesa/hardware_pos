@@ -12,6 +12,7 @@ final class ProbeResult {
     required this.foreignKeyProblems,
     required this.userVersion,
     required this.tables,
+    required this.columns,
     required this.ownerCount,
     required this.productCount,
     this.newestSaleDate,
@@ -22,6 +23,9 @@ final class ProbeResult {
   final int foreignKeyProblems;
   final int userVersion;
   final Set<String> tables;
+
+  /// Column names of every table, from PRAGMA table_info.
+  final Map<String, Set<String>> columns;
   final int ownerCount;
   final int productCount;
   final DateTime? newestSaleDate;
@@ -93,6 +97,12 @@ Future<ProbeResult> _probe(String path) async {
           foreignKeyProblems: raw.select('PRAGMA foreign_key_check').length,
           userVersion: raw.select('PRAGMA user_version').first.columnAt(0) as int,
           tables: tables,
+          columns: {
+            for (final table in tables)
+              table: {
+                for (final row in raw.select('PRAGMA table_info("$table")')) '${row['name']}',
+              },
+          },
           ownerCount: count('shop_users', "SELECT COUNT(*) FROM shop_users WHERE role = 'owner'"),
           productCount: count('products', 'SELECT COUNT(*) FROM products'),
           newestSaleDate: newest == null

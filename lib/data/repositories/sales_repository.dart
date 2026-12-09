@@ -9,6 +9,7 @@ import '../../core/utils/sale_status.dart';
 import '../../core/utils/stock_qty.dart';
 import '../../features/auth/owner_approval.dart';
 import '../database/app_database.dart';
+import '../database/daos/audit_dao.dart';
 import '../database/daos/settings_dao.dart';
 import 'payment_support.dart';
 import 'sales_models.dart';
@@ -38,7 +39,7 @@ class SalesRepository {
       if (!line.quantity.isPositive) {
         throw const ValidationException('quantity', AppStrings.quantityNotZero);
       }
-      if (line.unitPrice != null && line.unitPrice! < 0) {
+      if (line.unitPrice != null && line.unitPrice! <= 0) {
         throw const ValidationException('unit_price', AppStrings.costPriceRule);
       }
     }
@@ -66,8 +67,8 @@ class SalesRepository {
           }
         }
 
-        // Prices, fraction rule and totals.
-        var hasOverride = false;
+        // Prices, fraction rule and totals. A price other than the catalog
+        // price is allowed without the Owner PIN; it is recorded for review.
         var total = 0;
         final priced = <({CheckoutLine line, Product product, int price, int lineTotal})>[];
         for (final line in lines) {
@@ -76,22 +77,12 @@ class SalesRepository {
             throw const ValidationException('quantity', AppStrings.wholeQuantityRule);
           }
           final price = line.unitPrice ?? product.sellingPrice;
-          if (price != product.sellingPrice) hasOverride = true;
           final lineTotal = line.quantity.priceFor(price);
           total += lineTotal;
           priced.add((line: line, product: product, price: price, lineTotal: lineTotal));
         }
         if (total <= 0) {
           throw const ValidationException('total', AppStrings.saleTotalRule);
-        }
-
-        // A price different from selling_price needs Owner approval (A8).
-        final approval = request.priceApproval;
-        if (hasOverride) {
-          if (approval == null) {
-            throw const UnauthorizedPinException(UnauthorizedReason.missingApproval);
-          }
-          approval.verify(OwnerAction.priceOverride, now);
         }
 
         // Tenders: positive amounts, no overpayment (R8.3, R8.5).
@@ -135,17 +126,38 @@ class SalesRepository {
 
         // Items in ascending product id order.
         for (final p in priced) {
-          await _db.saleDao.insertItem(
+          final itemId = await _db.saleDao.insertItem(
             SaleItemsCompanion.insert(
               saleId: saleId,
               productId: p.product.id,
               quantity: p.line.quantity,
               unitPrice: p.price,
+              // Catalog price at checkout, so adjustments stay visible later.
+              originalUnitPrice: p.product.sellingPrice,
               // Snapshot so later cost changes do not alter margins (R8.2).
               unitCostPrice: p.product.costPrice,
               lineTotal: p.lineTotal,
             ),
           );
+          if (p.price != p.product.sellingPrice) {
+            await _db.auditDao.insertEntry(
+              AuditLogCompanion.insert(
+                action: AuditActions.priceAdjusted,
+                entityType: AuditActions.saleItemEntity,
+                entityId: itemId,
+                details: Value(
+                  AppStrings.priceAdjustedAudit(
+                    saleNumber,
+                    p.product.name,
+                    p.product.sellingPrice,
+                    p.price,
+                  ),
+                ),
+                recordedBy: request.recordedBy,
+                createdAt: now,
+              ),
+            );
+          }
           final changed = await _db.productDao.guardedDecreaseAvailable(
             p.product.id,
             p.line.quantity,
@@ -180,7 +192,6 @@ class SalesRepository {
           );
         }
 
-        if (hasOverride) approval!.consume(OwnerAction.priceOverride, now);
         return (await _db.saleDao.byId(saleId))!;
       }),
     );
@@ -308,6 +319,14 @@ class SalesRepository {
   Stream<List<Sale>> watchRecentSales({int limit = 100}) =>
       _db.saleDao.watchRecent(limit: limit);
 
+  /// Items Sold history, newest first.
+  Stream<List<SoldItem>> watchSoldItems({DateTime? from, DateTime? to, String search = ''}) =>
+      _db.saleDao.watchSoldItems(from: from, to: to, search: search);
+
+  /// Lines sold at a price other than the catalog price, for the Owner.
+  Future<List<SoldItem>> priceAdjustedItems({DateTime? from, DateTime? to}) =>
+      _db.saleDao.soldItems(from: from, to: to, adjustedOnly: true);
+
   /// Everything a receipt shows (R18.1).
   Future<SaleReceiptData> receipt(int saleId) async {
     final sale = await _requireSale(saleId);
@@ -327,6 +346,7 @@ class SalesRepository {
             unit: products[item.productId]!.unit,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
+            originalUnitPrice: item.originalUnitPrice,
             lineTotal: item.lineTotal,
           ),
       ],

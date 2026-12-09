@@ -6,7 +6,6 @@ import 'package:hardware_pos/core/utils/eat_clock.dart';
 import 'package:hardware_pos/core/utils/stock_qty.dart';
 import 'package:hardware_pos/data/database/app_database.dart';
 import 'package:hardware_pos/data/providers.dart';
-import 'package:hardware_pos/features/auth/owner_approval.dart';
 import 'package:hardware_pos/features/pos/cart.dart';
 
 import '../../helpers/test_db.dart';
@@ -23,9 +22,6 @@ Product _product(int id, {UnitOfMeasure unit = UnitOfMeasure.bag, int price = 75
       minStockLevel: StockQty.zero,
       isActive: true,
     );
-
-Matcher _unauthorized(UnauthorizedReason reason) =>
-    isA<UnauthorizedPinException>().having((e) => e.reason, 'reason', reason);
 
 void main() {
   late ProviderContainer container;
@@ -63,52 +59,51 @@ void main() {
     expect(state().lineFor(2)!.quantity, StockQty.one);
   });
 
-  test('a price override needs a valid approval and updates the single line', () {
+  test('a price adjustment needs no approval and updates the single line', () {
     cart.add(_product(1));
     cart.add(_product(1));
-    expect(() => cart.setPrice(1, 700), throwsA(_unauthorized(UnauthorizedReason.missingApproval)));
-    expect(
-      () => cart.setPrice(1, 700, approval: fakeOwnerApproval(OwnerAction.changePrice, now: clock.now())),
-      throwsA(_unauthorized(UnauthorizedReason.wrongActionApproval)),
-    );
-    expect(state().lineFor(1)!.unitPrice, 750);
-
-    final approval = fakeOwnerApproval(OwnerAction.priceOverride, now: clock.now());
-    cart.setPrice(1, 700, approval: approval);
+    cart.setPrice(1, 700);
     expect(state().lines, hasLength(1));
     expect(state().lineFor(1)!.unitPrice, 700);
+    expect(state().lineFor(1)!.originalUnitPrice, 750);
     expect(state().lineFor(1)!.quantity.format(), '2');
-    expect(state().hasPriceOverride, isTrue);
-    expect(state().priceApproval, same(approval));
-    expect(approval.isUsed, isFalse, reason: 'checkout spends it');
-
-    // Adding more keeps the overridden price on the same line.
+    expect(state().lineFor(1)!.isPriceAdjusted, isTrue);
+    expect(state().hasPriceAdjustment, isTrue);
+    // Adding more keeps the adjusted price on the same line.
     cart.add(_product(1));
     expect(state().lines, hasLength(1));
     expect(state().lineFor(1)!.unitPrice, 700);
+    expect(state().lineFor(1)!.originalUnitPrice, 750);
     expect(state().total, 2100);
   });
-
-  test('returning to the selling price needs no approval', () {
+  test('a price above the catalog price is allowed and flagged', () {
     cart.add(_product(1));
-    cart.setPrice(1, 700, approval: fakeOwnerApproval(OwnerAction.priceOverride, now: clock.now()));
-    cart.setPrice(1, 750);
-    expect(state().hasPriceOverride, isFalse);
+    cart.setPrice(1, 900);
+    expect(state().lineFor(1)!.isPriceAdjusted, isTrue);
+    expect(state().total, 900);
   });
-
-  test('toRequest has one line per product and only overridden prices', () {
+  test('zero and negative prices are refused', () {
+    cart.add(_product(1));
+    expect(() => cart.setPrice(1, 0), throwsA(isA<ValidationException>()));
+    expect(() => cart.setPrice(1, -1), throwsA(isA<ValidationException>()));
+    expect(state().lineFor(1)!.unitPrice, 750);
+  });
+  test('returning to the catalog price clears the adjustment', () {
+    cart.add(_product(1));
+    cart.setPrice(1, 700);
+    cart.setPrice(1, 750);
+    expect(state().hasPriceAdjustment, isFalse);
+  });
+  test('toRequest has one line per product and only adjusted prices', () {
     cart.add(_product(1));
     cart.add(_product(2, price: 100));
-    cart.setPrice(2, 90, approval: fakeOwnerApproval(OwnerAction.priceOverride, now: clock.now()));
+    cart.setPrice(2, 90);
     final request = state().toRequest(tenders: const [], recordedBy: 7);
     expect(request.lines.map((l) => l.productId), [1, 2]);
     expect(request.lines[0].unitPrice, isNull);
     expect(request.lines[1].unitPrice, 90);
-    expect(request.priceApproval, isNotNull);
     expect(request.recordedBy, 7);
-  });
-
-  test('stockProblems flags lines over the latest available stock', () {
+  });  test('stockProblems flags lines over the latest available stock', () {
     cart.add(_product(1, stock: '1'));
     cart.add(_product(1, stock: '1'));
     final latest = {1: _product(1, stock: '1.5')};
@@ -124,13 +119,5 @@ void main() {
     expect(state().lines.single.productId, 2);
     cart.clear();
     expect(state().isEmpty, isTrue);
-  });
-
-  test('hasUsableApproval reflects expiry', () {
-    cart.add(_product(1));
-    cart.setPrice(1, 700, approval: fakeOwnerApproval(OwnerAction.priceOverride, now: clock.now()));
-    expect(cart.hasUsableApproval(), isTrue);
-    clock.advance(const Duration(seconds: 61));
-    expect(cart.hasUsableApproval(), isFalse);
   });
 }

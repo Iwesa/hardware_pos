@@ -284,7 +284,6 @@ abstract final class AppStrings {
   static const String editQuantity = 'Quantity';
   static const String editPrice = 'Change price';
   static const String priceLabel = 'Unit price (KES)';
-  static const String priceOverridden = 'Price changed by Owner';
   static const String clearCart = 'Clear cart';
   static String lineSummary(String qty, String unit, String price) =>
       '$qty $unit x $price';
@@ -568,7 +567,6 @@ abstract final class AppStrings {
   static const String biometricLabel = 'Unlock with fingerprint or face';
   static const String biometricUnavailable =
       'No fingerprint or face unlock is set up on this phone.';
-  static const String changeMyPin = 'Change my PIN';
   static const String currentPinLabel = 'Current PIN';
   static const String newPinLabel = 'New PIN';
   static const String confirmNewPinLabel = 'Confirm new PIN';
@@ -578,4 +576,80 @@ abstract final class AppStrings {
   static const String staffPinReset = 'Staff PIN reset.';
   static const String securitySection = 'Security';
   static const String accountSection = 'Account';
+
+  // --- Phase 9: PIN recovery, restore PINs, Items Sold, price adjustments ----
+
+  // Security & PINs
+  static const String securityAndPins = 'Security & PINs';
+  static const String changeOwnerPin = 'Change Owner PIN';
+  static const String changeStaffPin = 'Change Staff PIN';
+  static const String regenerateRecoveryCode = 'Regenerate Recovery Code';
+  static const String generateRecoveryCode = 'Generate Recovery Code';
+  static const String actionRegenerateRecoveryCode = 'create a new Recovery Code';
+
+  // Owner Recovery Code
+  static const String setupContinue = 'Continue';
+  static const String recoveryCodeTitle = 'Owner Recovery Code';
+  static const String recoveryCodeIntro =
+      'Write this code down and keep it somewhere safe. If you forget the '
+      'Owner PIN, this code is the only way to set a new one.';
+  static const String recoveryCodeShownOnce = 'This code is shown only once.';
+  static const String recoveryCodeSavedCheck = 'I have saved this code';
+  static const String recoveryCodeCopy = 'Copy code';
+  static const String recoveryCodeCopied = 'Recovery Code copied.';
+  static const String recoveryCodeContinue = 'Continue';
+  static const String recoveryCodeDone = 'Done';
+  static const String recoveryCodeBack = 'Back';
+  static const String recoveryCodeRule =
+      'The Recovery Code is 12 letters and numbers, like ABCD-EFGH-JKLM.';
+  static const String noRecoveryCode =
+      'This shop has no Recovery Code. Ask the Owner to sign in and generate one in Settings.';
+  static const String incorrectRecoveryCode = 'Incorrect Recovery Code.';
+  static const String recoveryPromptTitle = 'Set up PIN recovery';
+  static const String recoveryPromptBody =
+      'This shop has no Recovery Code yet. Without one, a forgotten Owner PIN '
+      'cannot be reset.';
+  static const String recoveryCodeReplacedNote =
+      'Any earlier Recovery Code no longer works.';
+
+  // Forgot Owner PIN
+  static const String forgotOwnerPin = 'Forgot Owner PIN?';
+  static const String forgotOwnerPinTitle = 'Reset Owner PIN';
+  static const String forgotOwnerPinIntro =
+      'Enter the Recovery Code you saved, then choose a new Owner PIN.';
+  static const String recoveryCodeLabel = 'Recovery Code';
+  static const String resetOwnerPinAction = 'Reset PIN';
+  static const String ownerPinResetDone = 'Owner PIN changed. Save your new Recovery Code.';
+
+  // Restore
+  static const String restoreKeepPins = "Keep this phone's current Owner & Staff PINs";
+  static const String restoreKeepPinsHelp =
+      'Turn this off to switch to the Owner and Staff PINs saved inside the backup file.';
+  static String backupMissingColumns(String names) => 'it is missing columns ($names)';
+
+  // Items Sold
+  static const String salesTabReceipts = 'Receipts';
+  static const String salesTabItemsSold = 'Items Sold';
+  static const String itemsSoldSearchLabel = 'Search by product name';
+  static const String soldPeriodToday = 'Today';
+  static const String soldPeriodThisWeek = 'This Week';
+  static const String soldPeriodThisMonth = 'This Month';
+  static const String soldPeriodAll = 'All';
+  static const String noItemsSold = 'No items sold for this search and period.';
+
+  // Price adjustments
+  static const String priceAboveZeroRule = 'Enter a price above KES 0.';
+  static const String priceAdjustNote =
+      'Any price above zero is allowed. The sale keeps the catalog price so the '
+      'Owner can review the change.';
+  static const String priceAdjusted = 'Price adjusted';
+  static String priceAdjustedWas(String catalogPrice) => 'Price adjusted (Was $catalogPrice)';
+  static String priceAdjustedAudit(String saleNumber, String product, int was, int now) =>
+      '$saleNumber | $product | ${formatKes(was)} -> ${formatKes(now)}';
+  static const String priceAdjustmentsSection = 'Price adjustments';
+  static const String colProduct = 'Product';
+  static const String colQuantity = 'Qty';
+  static const String colUnit = 'Unit';
+  static const String colSoldPrice = 'Sold price';
+  static const String colCatalogPrice = 'Catalog price';
 }

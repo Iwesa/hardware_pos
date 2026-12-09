@@ -7,17 +7,20 @@ import '../../core/constants/validation.dart';
 import '../../core/errors/domain_exceptions.dart';
 import '../../core/utils/eat_clock.dart';
 import '../../core/utils/pin_hasher.dart';
+import '../../core/utils/recovery_code.dart';
 import '../../features/auth/owner_approval.dart';
 import '../database/app_database.dart';
 import '../database/daos/settings_dao.dart';
 
 /// Profiles, PIN verification, lockout and Owner approval (R1, R2).
 class AuthRepository {
-  AuthRepository(this._db, this._clock, this._hasher);
+  AuthRepository(this._db, this._clock, this._hasher, {RecoveryCodeGenerator? recoveryCodes})
+    : _recoveryCodes = recoveryCodes ?? RecoveryCodeGenerator();
 
   final AppDatabase _db;
   final Clock _clock;
   final PinHasher _hasher;
+  final RecoveryCodeGenerator _recoveryCodes;
 
   /// After a lockout ends, the escalated lock level is kept until the profile
   /// has been clear of lockouts for this long.
@@ -29,11 +32,15 @@ class AuthRepository {
       await _db.settingsDao.get(SettingKeys.setupComplete) == '1';
 
   /// First-run setup (R1.1): both PINs, shop profile and defaults, atomically.
+  ///
+  /// [recoveryCode] is the Owner Recovery Code the Owner has already seen and
+  /// confirmed saving (from [newRecoveryCode]). Only its hash is stored.
   Future<void> completeSetup({
     required String shopName,
     required String shopPhone,
     required String ownerPin,
     required String staffPin,
+    String? recoveryCode,
   }) async {
     final name = shopName.trim();
     final phone = shopPhone.trim();
@@ -42,6 +49,9 @@ class AuthRepository {
     }
     if (!Validation.kenyanPhone.hasMatch(phone.replaceAll(' ', ''))) {
       throw const ValidationException('shop_phone', AppStrings.phoneRule);
+    }
+    if (recoveryCode != null && !RecoveryCodeGenerator.isWellFormed(recoveryCode)) {
+      throw const ValidationException('recovery_code', AppStrings.recoveryCodeRule);
     }
     final ownerHash = _hasher.hash(ownerPin);
     final staffHash = _hasher.hash(staffPin);
@@ -80,7 +90,72 @@ class AuthRepository {
       );
       await settings.put(SettingKeys.biometricEnabled, '0');
       await settings.put(SettingKeys.setupComplete, '1');
+      if (recoveryCode != null) await _storeRecoveryCode(recoveryCode);
     });
+  }
+
+  // --- Owner Recovery Code ---------------------------------------------------
+
+  /// A new random code. Nothing is stored until it is saved with
+  /// [completeSetup], [regenerateRecoveryCode] or [resetOwnerPinWithRecoveryCode].
+  String newRecoveryCode() => _recoveryCodes.generate();
+
+  Future<bool> hasRecoveryCode() async => await _db.settingsDao.recoveryCode() != null;
+
+  Stream<bool> watchHasRecoveryCode() => _db.settingsDao.watchHasRecoveryCode();
+
+  /// Creates the first code, or replaces the current one; the old code stops
+  /// working. Needs Owner approval. Returns the code to show once.
+  Future<String> regenerateRecoveryCode({required OwnerApproval approval}) async {
+    approval.verify(OwnerAction.regenerateRecoveryCode, _clock.now());
+    final code = newRecoveryCode();
+    await _db.transaction(() async {
+      await _storeRecoveryCode(code);
+      approval.consume(OwnerAction.regenerateRecoveryCode, _clock.now());
+    });
+    return code;
+  }
+
+  /// Forgotten Owner PIN: checks [code] against the Owner profile's lockout
+  /// rules (the same failed-attempt counter and cooldown as PIN entry), sets
+  /// [newPin] and replaces the code with a fresh one, in one transaction.
+  /// Returns the fresh code to show once.
+  Future<String> resetOwnerPinWithRecoveryCode(String code, String newPin) async {
+    final newHash = _hasher.hash(newPin); // validates the format
+    final stored = await _db.settingsDao.recoveryCode();
+    if (stored == null) {
+      throw const ValidationException('recovery_code', AppStrings.noRecoveryCode);
+    }
+    final entered = RecoveryCodeGenerator.normalize(code);
+    final fresh = newRecoveryCode();
+    await _verifyCredential(
+      Role.owner,
+      wrong: UnauthorizedReason.wrongRecoveryCode,
+      matches: (_) async {
+        // Read again inside the transaction: the code may have changed.
+        final current = await _db.settingsDao.recoveryCode();
+        return current != null && _hasher.verify(entered, current.hash);
+      },
+      onVerified: (owner) async {
+        await _db.authDao.updateUser(
+          owner.id,
+          ShopUsersCompanion(
+            pinHash: Value(newHash),
+            failedAttempts: const Value(0),
+            lockoutLevel: const Value(0),
+            lockedUntil: const Value(null),
+          ),
+        );
+        await _storeRecoveryCode(fresh);
+      },
+    );
+    return fresh;
+  }
+
+  /// Stores only the salted hash of [code] (normalized).
+  Future<void> _storeRecoveryCode(String code) {
+    final hash = _hasher.hashSecret(RecoveryCodeGenerator.normalize(code));
+    return _db.settingsDao.putRecoveryCode(hash: hash, salt: PinHasher.saltOf(hash)!);
   }
 
   // --- Reads ---------------------------------------------------------------
@@ -157,7 +232,20 @@ class AuthRepository {
   /// State changes (failed attempt counters, lockouts) are written in a
   /// transaction that commits, and the exception is thrown only afterwards,
   /// so a failed attempt is never rolled back.
-  Future<ShopUser> _verifyPin(Role role, String pin) async {
+  Future<ShopUser> _verifyPin(Role role, String pin) => _verifyCredential(
+    role,
+    wrong: UnauthorizedReason.wrongPin,
+    matches: (user) async => _hasher.verify(pin, user.pinHash),
+  );
+
+  /// The lockout engine shared by PIN and Recovery Code checks. [onVerified]
+  /// runs inside the same transaction after a successful check.
+  Future<ShopUser> _verifyCredential(
+    Role role, {
+    required Future<bool> Function(ShopUser user) matches,
+    required UnauthorizedReason wrong,
+    Future<void> Function(ShopUser user)? onVerified,
+  }) async {
     final now = _clock.now();
     UnauthorizedPinException? failure;
     ShopUser? signedIn;
@@ -175,7 +263,7 @@ class AuthRepository {
         return;
       }
 
-      if (_hasher.verify(pin, user.pinHash)) {
+      if (await matches(user)) {
         // Success: clear the streak. The escalated level only resets after the
         // 24 hour cooldown. lockedUntil is kept as the cooldown anchor.
         final level = effectiveLockoutLevel(user, now);
@@ -186,6 +274,7 @@ class AuthRepository {
             lockoutLevel: Value(level),
           ),
         );
+        if (onVerified != null) await onVerified(user);
         signedIn = user;
         return;
       }
@@ -211,7 +300,7 @@ class AuthRepository {
           user.id,
           ShopUsersCompanion(failedAttempts: Value(attempts)),
         );
-        failure = const UnauthorizedPinException(UnauthorizedReason.wrongPin);
+        failure = UnauthorizedPinException(wrong);
       }
     });
 

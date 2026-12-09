@@ -564,8 +564,35 @@ class $AppSettingsTable extends AppSettings
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _ownerRecoveryCodeHashMeta =
+      const VerificationMeta('ownerRecoveryCodeHash');
   @override
-  List<GeneratedColumn> get $columns => [key, value];
+  late final GeneratedColumn<String> ownerRecoveryCodeHash =
+      GeneratedColumn<String>(
+        'owner_recovery_code_hash',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _ownerRecoveryCodeSaltMeta =
+      const VerificationMeta('ownerRecoveryCodeSalt');
+  @override
+  late final GeneratedColumn<String> ownerRecoveryCodeSalt =
+      GeneratedColumn<String>(
+        'owner_recovery_code_salt',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    key,
+    value,
+    ownerRecoveryCodeHash,
+    ownerRecoveryCodeSalt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -594,6 +621,24 @@ class $AppSettingsTable extends AppSettings
     } else if (isInserting) {
       context.missing(_valueMeta);
     }
+    if (data.containsKey('owner_recovery_code_hash')) {
+      context.handle(
+        _ownerRecoveryCodeHashMeta,
+        ownerRecoveryCodeHash.isAcceptableOrUnknown(
+          data['owner_recovery_code_hash']!,
+          _ownerRecoveryCodeHashMeta,
+        ),
+      );
+    }
+    if (data.containsKey('owner_recovery_code_salt')) {
+      context.handle(
+        _ownerRecoveryCodeSaltMeta,
+        ownerRecoveryCodeSalt.isAcceptableOrUnknown(
+          data['owner_recovery_code_salt']!,
+          _ownerRecoveryCodeSaltMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -611,6 +656,14 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.string,
         data['${effectivePrefix}value'],
       )!,
+      ownerRecoveryCodeHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_recovery_code_hash'],
+      ),
+      ownerRecoveryCodeSalt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_recovery_code_salt'],
+      ),
     );
   }
 
@@ -623,17 +676,43 @@ class $AppSettingsTable extends AppSettings
 class AppSetting extends DataClass implements Insertable<AppSetting> {
   final String key;
   final String value;
-  const AppSetting({required this.key, required this.value});
+
+  /// Schema v3. Null until the Owner has a recovery code.
+  final String? ownerRecoveryCodeHash;
+
+  /// Schema v3. Null until the Owner has a recovery code.
+  final String? ownerRecoveryCodeSalt;
+  const AppSetting({
+    required this.key,
+    required this.value,
+    this.ownerRecoveryCodeHash,
+    this.ownerRecoveryCodeSalt,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['key'] = Variable<String>(key);
     map['value'] = Variable<String>(value);
+    if (!nullToAbsent || ownerRecoveryCodeHash != null) {
+      map['owner_recovery_code_hash'] = Variable<String>(ownerRecoveryCodeHash);
+    }
+    if (!nullToAbsent || ownerRecoveryCodeSalt != null) {
+      map['owner_recovery_code_salt'] = Variable<String>(ownerRecoveryCodeSalt);
+    }
     return map;
   }
 
   AppSettingsCompanion toCompanion(bool nullToAbsent) {
-    return AppSettingsCompanion(key: Value(key), value: Value(value));
+    return AppSettingsCompanion(
+      key: Value(key),
+      value: Value(value),
+      ownerRecoveryCodeHash: ownerRecoveryCodeHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ownerRecoveryCodeHash),
+      ownerRecoveryCodeSalt: ownerRecoveryCodeSalt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ownerRecoveryCodeSalt),
+    );
   }
 
   factory AppSetting.fromJson(
@@ -644,6 +723,12 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
     return AppSetting(
       key: serializer.fromJson<String>(json['key']),
       value: serializer.fromJson<String>(json['value']),
+      ownerRecoveryCodeHash: serializer.fromJson<String?>(
+        json['ownerRecoveryCodeHash'],
+      ),
+      ownerRecoveryCodeSalt: serializer.fromJson<String?>(
+        json['ownerRecoveryCodeSalt'],
+      ),
     );
   }
   @override
@@ -652,15 +737,40 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
     return <String, dynamic>{
       'key': serializer.toJson<String>(key),
       'value': serializer.toJson<String>(value),
+      'ownerRecoveryCodeHash': serializer.toJson<String?>(
+        ownerRecoveryCodeHash,
+      ),
+      'ownerRecoveryCodeSalt': serializer.toJson<String?>(
+        ownerRecoveryCodeSalt,
+      ),
     };
   }
 
-  AppSetting copyWith({String? key, String? value}) =>
-      AppSetting(key: key ?? this.key, value: value ?? this.value);
+  AppSetting copyWith({
+    String? key,
+    String? value,
+    Value<String?> ownerRecoveryCodeHash = const Value.absent(),
+    Value<String?> ownerRecoveryCodeSalt = const Value.absent(),
+  }) => AppSetting(
+    key: key ?? this.key,
+    value: value ?? this.value,
+    ownerRecoveryCodeHash: ownerRecoveryCodeHash.present
+        ? ownerRecoveryCodeHash.value
+        : this.ownerRecoveryCodeHash,
+    ownerRecoveryCodeSalt: ownerRecoveryCodeSalt.present
+        ? ownerRecoveryCodeSalt.value
+        : this.ownerRecoveryCodeSalt,
+  );
   AppSetting copyWithCompanion(AppSettingsCompanion data) {
     return AppSetting(
       key: data.key.present ? data.key.value : this.key,
       value: data.value.present ? data.value.value : this.value,
+      ownerRecoveryCodeHash: data.ownerRecoveryCodeHash.present
+          ? data.ownerRecoveryCodeHash.value
+          : this.ownerRecoveryCodeHash,
+      ownerRecoveryCodeSalt: data.ownerRecoveryCodeSalt.present
+          ? data.ownerRecoveryCodeSalt.value
+          : this.ownerRecoveryCodeSalt,
     );
   }
 
@@ -668,44 +778,61 @@ class AppSetting extends DataClass implements Insertable<AppSetting> {
   String toString() {
     return (StringBuffer('AppSetting(')
           ..write('key: $key, ')
-          ..write('value: $value')
+          ..write('value: $value, ')
+          ..write('ownerRecoveryCodeHash: $ownerRecoveryCodeHash, ')
+          ..write('ownerRecoveryCodeSalt: $ownerRecoveryCodeSalt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(key, value);
+  int get hashCode =>
+      Object.hash(key, value, ownerRecoveryCodeHash, ownerRecoveryCodeSalt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is AppSetting &&
           other.key == this.key &&
-          other.value == this.value);
+          other.value == this.value &&
+          other.ownerRecoveryCodeHash == this.ownerRecoveryCodeHash &&
+          other.ownerRecoveryCodeSalt == this.ownerRecoveryCodeSalt);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
   final Value<String> key;
   final Value<String> value;
+  final Value<String?> ownerRecoveryCodeHash;
+  final Value<String?> ownerRecoveryCodeSalt;
   final Value<int> rowid;
   const AppSettingsCompanion({
     this.key = const Value.absent(),
     this.value = const Value.absent(),
+    this.ownerRecoveryCodeHash = const Value.absent(),
+    this.ownerRecoveryCodeSalt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     required String key,
     required String value,
+    this.ownerRecoveryCodeHash = const Value.absent(),
+    this.ownerRecoveryCodeSalt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : key = Value(key),
        value = Value(value);
   static Insertable<AppSetting> custom({
     Expression<String>? key,
     Expression<String>? value,
+    Expression<String>? ownerRecoveryCodeHash,
+    Expression<String>? ownerRecoveryCodeSalt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (key != null) 'key': key,
       if (value != null) 'value': value,
+      if (ownerRecoveryCodeHash != null)
+        'owner_recovery_code_hash': ownerRecoveryCodeHash,
+      if (ownerRecoveryCodeSalt != null)
+        'owner_recovery_code_salt': ownerRecoveryCodeSalt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -713,11 +840,17 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
   AppSettingsCompanion copyWith({
     Value<String>? key,
     Value<String>? value,
+    Value<String?>? ownerRecoveryCodeHash,
+    Value<String?>? ownerRecoveryCodeSalt,
     Value<int>? rowid,
   }) {
     return AppSettingsCompanion(
       key: key ?? this.key,
       value: value ?? this.value,
+      ownerRecoveryCodeHash:
+          ownerRecoveryCodeHash ?? this.ownerRecoveryCodeHash,
+      ownerRecoveryCodeSalt:
+          ownerRecoveryCodeSalt ?? this.ownerRecoveryCodeSalt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -731,6 +864,16 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
     if (value.present) {
       map['value'] = Variable<String>(value.value);
     }
+    if (ownerRecoveryCodeHash.present) {
+      map['owner_recovery_code_hash'] = Variable<String>(
+        ownerRecoveryCodeHash.value,
+      );
+    }
+    if (ownerRecoveryCodeSalt.present) {
+      map['owner_recovery_code_salt'] = Variable<String>(
+        ownerRecoveryCodeSalt.value,
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -742,6 +885,8 @@ class AppSettingsCompanion extends UpdateCompanion<AppSetting> {
     return (StringBuffer('AppSettingsCompanion(')
           ..write('key: $key, ')
           ..write('value: $value, ')
+          ..write('ownerRecoveryCodeHash: $ownerRecoveryCodeHash, ')
+          ..write('ownerRecoveryCodeSalt: $ownerRecoveryCodeSalt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3626,6 +3771,17 @@ class $SaleItemsTable extends SaleItems
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _originalUnitPriceMeta = const VerificationMeta(
+    'originalUnitPrice',
+  );
+  @override
+  late final GeneratedColumn<int> originalUnitPrice = GeneratedColumn<int>(
+    'original_unit_price',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _unitCostPriceMeta = const VerificationMeta(
     'unitCostPrice',
   );
@@ -3655,6 +3811,7 @@ class $SaleItemsTable extends SaleItems
     productId,
     quantity,
     unitPrice,
+    originalUnitPrice,
     unitCostPrice,
     lineTotal,
   ];
@@ -3696,6 +3853,17 @@ class $SaleItemsTable extends SaleItems
       );
     } else if (isInserting) {
       context.missing(_unitPriceMeta);
+    }
+    if (data.containsKey('original_unit_price')) {
+      context.handle(
+        _originalUnitPriceMeta,
+        originalUnitPrice.isAcceptableOrUnknown(
+          data['original_unit_price']!,
+          _originalUnitPriceMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_originalUnitPriceMeta);
     }
     if (data.containsKey('unit_cost_price')) {
       context.handle(
@@ -3747,6 +3915,10 @@ class $SaleItemsTable extends SaleItems
         DriftSqlType.int,
         data['${effectivePrefix}unit_price'],
       )!,
+      originalUnitPrice: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}original_unit_price'],
+      )!,
       unitCostPrice: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}unit_cost_price'],
@@ -3772,7 +3944,12 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
   final int saleId;
   final int productId;
   final StockQty quantity;
+
+  /// Price charged. Differs from [originalUnitPrice] when it was adjusted at checkout.
   final int unitPrice;
+
+  /// Catalog selling_price at the time of sale (schema v3).
+  final int originalUnitPrice;
 
   /// Snapshot of `Product.cost_price` at checkout.
   final int unitCostPrice;
@@ -3783,6 +3960,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
     required this.productId,
     required this.quantity,
     required this.unitPrice,
+    required this.originalUnitPrice,
     required this.unitCostPrice,
     required this.lineTotal,
   });
@@ -3798,6 +3976,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
       );
     }
     map['unit_price'] = Variable<int>(unitPrice);
+    map['original_unit_price'] = Variable<int>(originalUnitPrice);
     map['unit_cost_price'] = Variable<int>(unitCostPrice);
     map['line_total'] = Variable<int>(lineTotal);
     return map;
@@ -3810,6 +3989,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
       productId: Value(productId),
       quantity: Value(quantity),
       unitPrice: Value(unitPrice),
+      originalUnitPrice: Value(originalUnitPrice),
       unitCostPrice: Value(unitCostPrice),
       lineTotal: Value(lineTotal),
     );
@@ -3826,6 +4006,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
       productId: serializer.fromJson<int>(json['productId']),
       quantity: serializer.fromJson<StockQty>(json['quantity']),
       unitPrice: serializer.fromJson<int>(json['unitPrice']),
+      originalUnitPrice: serializer.fromJson<int>(json['originalUnitPrice']),
       unitCostPrice: serializer.fromJson<int>(json['unitCostPrice']),
       lineTotal: serializer.fromJson<int>(json['lineTotal']),
     );
@@ -3839,6 +4020,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
       'productId': serializer.toJson<int>(productId),
       'quantity': serializer.toJson<StockQty>(quantity),
       'unitPrice': serializer.toJson<int>(unitPrice),
+      'originalUnitPrice': serializer.toJson<int>(originalUnitPrice),
       'unitCostPrice': serializer.toJson<int>(unitCostPrice),
       'lineTotal': serializer.toJson<int>(lineTotal),
     };
@@ -3850,6 +4032,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
     int? productId,
     StockQty? quantity,
     int? unitPrice,
+    int? originalUnitPrice,
     int? unitCostPrice,
     int? lineTotal,
   }) => SaleItem(
@@ -3858,6 +4041,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
     productId: productId ?? this.productId,
     quantity: quantity ?? this.quantity,
     unitPrice: unitPrice ?? this.unitPrice,
+    originalUnitPrice: originalUnitPrice ?? this.originalUnitPrice,
     unitCostPrice: unitCostPrice ?? this.unitCostPrice,
     lineTotal: lineTotal ?? this.lineTotal,
   );
@@ -3868,6 +4052,9 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
       productId: data.productId.present ? data.productId.value : this.productId,
       quantity: data.quantity.present ? data.quantity.value : this.quantity,
       unitPrice: data.unitPrice.present ? data.unitPrice.value : this.unitPrice,
+      originalUnitPrice: data.originalUnitPrice.present
+          ? data.originalUnitPrice.value
+          : this.originalUnitPrice,
       unitCostPrice: data.unitCostPrice.present
           ? data.unitCostPrice.value
           : this.unitCostPrice,
@@ -3883,6 +4070,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
           ..write('productId: $productId, ')
           ..write('quantity: $quantity, ')
           ..write('unitPrice: $unitPrice, ')
+          ..write('originalUnitPrice: $originalUnitPrice, ')
           ..write('unitCostPrice: $unitCostPrice, ')
           ..write('lineTotal: $lineTotal')
           ..write(')'))
@@ -3896,6 +4084,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
     productId,
     quantity,
     unitPrice,
+    originalUnitPrice,
     unitCostPrice,
     lineTotal,
   );
@@ -3908,6 +4097,7 @@ class SaleItem extends DataClass implements Insertable<SaleItem> {
           other.productId == this.productId &&
           other.quantity == this.quantity &&
           other.unitPrice == this.unitPrice &&
+          other.originalUnitPrice == this.originalUnitPrice &&
           other.unitCostPrice == this.unitCostPrice &&
           other.lineTotal == this.lineTotal);
 }
@@ -3918,6 +4108,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
   final Value<int> productId;
   final Value<StockQty> quantity;
   final Value<int> unitPrice;
+  final Value<int> originalUnitPrice;
   final Value<int> unitCostPrice;
   final Value<int> lineTotal;
   const SaleItemsCompanion({
@@ -3926,6 +4117,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     this.productId = const Value.absent(),
     this.quantity = const Value.absent(),
     this.unitPrice = const Value.absent(),
+    this.originalUnitPrice = const Value.absent(),
     this.unitCostPrice = const Value.absent(),
     this.lineTotal = const Value.absent(),
   });
@@ -3935,12 +4127,14 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     required int productId,
     required StockQty quantity,
     required int unitPrice,
+    required int originalUnitPrice,
     required int unitCostPrice,
     required int lineTotal,
   }) : saleId = Value(saleId),
        productId = Value(productId),
        quantity = Value(quantity),
        unitPrice = Value(unitPrice),
+       originalUnitPrice = Value(originalUnitPrice),
        unitCostPrice = Value(unitCostPrice),
        lineTotal = Value(lineTotal);
   static Insertable<SaleItem> custom({
@@ -3949,6 +4143,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     Expression<int>? productId,
     Expression<int>? quantity,
     Expression<int>? unitPrice,
+    Expression<int>? originalUnitPrice,
     Expression<int>? unitCostPrice,
     Expression<int>? lineTotal,
   }) {
@@ -3958,6 +4153,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
       if (productId != null) 'product_id': productId,
       if (quantity != null) 'quantity': quantity,
       if (unitPrice != null) 'unit_price': unitPrice,
+      if (originalUnitPrice != null) 'original_unit_price': originalUnitPrice,
       if (unitCostPrice != null) 'unit_cost_price': unitCostPrice,
       if (lineTotal != null) 'line_total': lineTotal,
     });
@@ -3969,6 +4165,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     Value<int>? productId,
     Value<StockQty>? quantity,
     Value<int>? unitPrice,
+    Value<int>? originalUnitPrice,
     Value<int>? unitCostPrice,
     Value<int>? lineTotal,
   }) {
@@ -3978,6 +4175,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
       productId: productId ?? this.productId,
       quantity: quantity ?? this.quantity,
       unitPrice: unitPrice ?? this.unitPrice,
+      originalUnitPrice: originalUnitPrice ?? this.originalUnitPrice,
       unitCostPrice: unitCostPrice ?? this.unitCostPrice,
       lineTotal: lineTotal ?? this.lineTotal,
     );
@@ -4003,6 +4201,9 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
     if (unitPrice.present) {
       map['unit_price'] = Variable<int>(unitPrice.value);
     }
+    if (originalUnitPrice.present) {
+      map['original_unit_price'] = Variable<int>(originalUnitPrice.value);
+    }
     if (unitCostPrice.present) {
       map['unit_cost_price'] = Variable<int>(unitCostPrice.value);
     }
@@ -4020,6 +4221,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItem> {
           ..write('productId: $productId, ')
           ..write('quantity: $quantity, ')
           ..write('unitPrice: $unitPrice, ')
+          ..write('originalUnitPrice: $originalUnitPrice, ')
           ..write('unitCostPrice: $unitCostPrice, ')
           ..write('lineTotal: $lineTotal')
           ..write(')'))
@@ -6053,6 +6255,472 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
   }
 }
 
+class $AuditLogTable extends AuditLog
+    with TableInfo<$AuditLogTable, AuditLogEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AuditLogTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityTypeMeta = const VerificationMeta(
+    'entityType',
+  );
+  @override
+  late final GeneratedColumn<String> entityType = GeneratedColumn<String>(
+    'entity_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityIdMeta = const VerificationMeta(
+    'entityId',
+  );
+  @override
+  late final GeneratedColumn<int> entityId = GeneratedColumn<int>(
+    'entity_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _detailsMeta = const VerificationMeta(
+    'details',
+  );
+  @override
+  late final GeneratedColumn<String> details = GeneratedColumn<String>(
+    'details',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recordedByMeta = const VerificationMeta(
+    'recordedBy',
+  );
+  @override
+  late final GeneratedColumn<int> recordedBy = GeneratedColumn<int>(
+    'recorded_by',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES shop_users (id) ON DELETE RESTRICT',
+    ),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    action,
+    entityType,
+    entityId,
+    details,
+    recordedBy,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'audit_log';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AuditLogEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionMeta);
+    }
+    if (data.containsKey('entity_type')) {
+      context.handle(
+        _entityTypeMeta,
+        entityType.isAcceptableOrUnknown(data['entity_type']!, _entityTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityTypeMeta);
+    }
+    if (data.containsKey('entity_id')) {
+      context.handle(
+        _entityIdMeta,
+        entityId.isAcceptableOrUnknown(data['entity_id']!, _entityIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityIdMeta);
+    }
+    if (data.containsKey('details')) {
+      context.handle(
+        _detailsMeta,
+        details.isAcceptableOrUnknown(data['details']!, _detailsMeta),
+      );
+    }
+    if (data.containsKey('recorded_by')) {
+      context.handle(
+        _recordedByMeta,
+        recordedBy.isAcceptableOrUnknown(data['recorded_by']!, _recordedByMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_recordedByMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AuditLogEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AuditLogEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      )!,
+      entityType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_type'],
+      )!,
+      entityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}entity_id'],
+      )!,
+      details: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}details'],
+      ),
+      recordedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recorded_by'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AuditLogTable createAlias(String alias) {
+    return $AuditLogTable(attachedDatabase, alias);
+  }
+}
+
+class AuditLogEntry extends DataClass implements Insertable<AuditLogEntry> {
+  final int id;
+
+  /// For example `price_adjusted`.
+  final String action;
+
+  /// For example `sale_item`.
+  final String entityType;
+  final int entityId;
+
+  /// Human-readable detail, for example `S-20261128-0001 | Cement | KES 800 -> KES 750`.
+  final String? details;
+  final int recordedBy;
+  final DateTime createdAt;
+  const AuditLogEntry({
+    required this.id,
+    required this.action,
+    required this.entityType,
+    required this.entityId,
+    this.details,
+    required this.recordedBy,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['action'] = Variable<String>(action);
+    map['entity_type'] = Variable<String>(entityType);
+    map['entity_id'] = Variable<int>(entityId);
+    if (!nullToAbsent || details != null) {
+      map['details'] = Variable<String>(details);
+    }
+    map['recorded_by'] = Variable<int>(recordedBy);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  AuditLogCompanion toCompanion(bool nullToAbsent) {
+    return AuditLogCompanion(
+      id: Value(id),
+      action: Value(action),
+      entityType: Value(entityType),
+      entityId: Value(entityId),
+      details: details == null && nullToAbsent
+          ? const Value.absent()
+          : Value(details),
+      recordedBy: Value(recordedBy),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory AuditLogEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AuditLogEntry(
+      id: serializer.fromJson<int>(json['id']),
+      action: serializer.fromJson<String>(json['action']),
+      entityType: serializer.fromJson<String>(json['entityType']),
+      entityId: serializer.fromJson<int>(json['entityId']),
+      details: serializer.fromJson<String?>(json['details']),
+      recordedBy: serializer.fromJson<int>(json['recordedBy']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'action': serializer.toJson<String>(action),
+      'entityType': serializer.toJson<String>(entityType),
+      'entityId': serializer.toJson<int>(entityId),
+      'details': serializer.toJson<String?>(details),
+      'recordedBy': serializer.toJson<int>(recordedBy),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  AuditLogEntry copyWith({
+    int? id,
+    String? action,
+    String? entityType,
+    int? entityId,
+    Value<String?> details = const Value.absent(),
+    int? recordedBy,
+    DateTime? createdAt,
+  }) => AuditLogEntry(
+    id: id ?? this.id,
+    action: action ?? this.action,
+    entityType: entityType ?? this.entityType,
+    entityId: entityId ?? this.entityId,
+    details: details.present ? details.value : this.details,
+    recordedBy: recordedBy ?? this.recordedBy,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  AuditLogEntry copyWithCompanion(AuditLogCompanion data) {
+    return AuditLogEntry(
+      id: data.id.present ? data.id.value : this.id,
+      action: data.action.present ? data.action.value : this.action,
+      entityType: data.entityType.present
+          ? data.entityType.value
+          : this.entityType,
+      entityId: data.entityId.present ? data.entityId.value : this.entityId,
+      details: data.details.present ? data.details.value : this.details,
+      recordedBy: data.recordedBy.present
+          ? data.recordedBy.value
+          : this.recordedBy,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AuditLogEntry(')
+          ..write('id: $id, ')
+          ..write('action: $action, ')
+          ..write('entityType: $entityType, ')
+          ..write('entityId: $entityId, ')
+          ..write('details: $details, ')
+          ..write('recordedBy: $recordedBy, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    action,
+    entityType,
+    entityId,
+    details,
+    recordedBy,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AuditLogEntry &&
+          other.id == this.id &&
+          other.action == this.action &&
+          other.entityType == this.entityType &&
+          other.entityId == this.entityId &&
+          other.details == this.details &&
+          other.recordedBy == this.recordedBy &&
+          other.createdAt == this.createdAt);
+}
+
+class AuditLogCompanion extends UpdateCompanion<AuditLogEntry> {
+  final Value<int> id;
+  final Value<String> action;
+  final Value<String> entityType;
+  final Value<int> entityId;
+  final Value<String?> details;
+  final Value<int> recordedBy;
+  final Value<DateTime> createdAt;
+  const AuditLogCompanion({
+    this.id = const Value.absent(),
+    this.action = const Value.absent(),
+    this.entityType = const Value.absent(),
+    this.entityId = const Value.absent(),
+    this.details = const Value.absent(),
+    this.recordedBy = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  AuditLogCompanion.insert({
+    this.id = const Value.absent(),
+    required String action,
+    required String entityType,
+    required int entityId,
+    this.details = const Value.absent(),
+    required int recordedBy,
+    required DateTime createdAt,
+  }) : action = Value(action),
+       entityType = Value(entityType),
+       entityId = Value(entityId),
+       recordedBy = Value(recordedBy),
+       createdAt = Value(createdAt);
+  static Insertable<AuditLogEntry> custom({
+    Expression<int>? id,
+    Expression<String>? action,
+    Expression<String>? entityType,
+    Expression<int>? entityId,
+    Expression<String>? details,
+    Expression<int>? recordedBy,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (action != null) 'action': action,
+      if (entityType != null) 'entity_type': entityType,
+      if (entityId != null) 'entity_id': entityId,
+      if (details != null) 'details': details,
+      if (recordedBy != null) 'recorded_by': recordedBy,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  AuditLogCompanion copyWith({
+    Value<int>? id,
+    Value<String>? action,
+    Value<String>? entityType,
+    Value<int>? entityId,
+    Value<String?>? details,
+    Value<int>? recordedBy,
+    Value<DateTime>? createdAt,
+  }) {
+    return AuditLogCompanion(
+      id: id ?? this.id,
+      action: action ?? this.action,
+      entityType: entityType ?? this.entityType,
+      entityId: entityId ?? this.entityId,
+      details: details ?? this.details,
+      recordedBy: recordedBy ?? this.recordedBy,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
+    if (entityType.present) {
+      map['entity_type'] = Variable<String>(entityType.value);
+    }
+    if (entityId.present) {
+      map['entity_id'] = Variable<int>(entityId.value);
+    }
+    if (details.present) {
+      map['details'] = Variable<String>(details.value);
+    }
+    if (recordedBy.present) {
+      map['recorded_by'] = Variable<int>(recordedBy.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AuditLogCompanion(')
+          ..write('id: $id, ')
+          ..write('action: $action, ')
+          ..write('entityType: $entityType, ')
+          ..write('entityId: $entityId, ')
+          ..write('details: $details, ')
+          ..write('recordedBy: $recordedBy, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6071,6 +6739,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ExpenseCategoriesTable expenseCategories =
       $ExpenseCategoriesTable(this);
   late final $ExpensesTable expenses = $ExpensesTable(this);
+  late final $AuditLogTable auditLog = $AuditLogTable(this);
   late final AuthDao authDao = AuthDao(this as AppDatabase);
   late final SettingsDao settingsDao = SettingsDao(this as AppDatabase);
   late final ProductDao productDao = ProductDao(this as AppDatabase);
@@ -6084,6 +6753,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final DashboardDao dashboardDao = DashboardDao(this as AppDatabase);
   late final ReportDao reportDao = ReportDao(this as AppDatabase);
   late final ExpenseDao expenseDao = ExpenseDao(this as AppDatabase);
+  late final AuditDao auditDao = AuditDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6101,6 +6771,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     payments,
     expenseCategories,
     expenses,
+    auditLog,
   ];
 }
 
@@ -6198,6 +6869,24 @@ final class $$ShopUsersTableReferences
     ).filter((f) => f.recordedBy.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_paymentsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$AuditLogTable, List<AuditLogEntry>>
+  _auditLogRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.auditLog,
+    aliasName: 'shop_users__id__audit_log__recorded_by',
+  );
+
+  $$AuditLogTableProcessedTableManager get auditLogRefs {
+    final manager = $$AuditLogTableTableManager(
+      $_db,
+      $_db.auditLog,
+    ).filter((f) => f.recordedBy.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_auditLogRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -6345,6 +7034,31 @@ class $$ShopUsersTableFilterComposer
           }) => $$PaymentsTableFilterComposer(
             $db: $db,
             $table: $db.payments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> auditLogRefs(
+    Expression<bool> Function($$AuditLogTableFilterComposer f) f,
+  ) {
+    final $$AuditLogTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.auditLog,
+      getReferencedColumn: (t) => t.recordedBy,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AuditLogTableFilterComposer(
+            $db: $db,
+            $table: $db.auditLog,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -6545,6 +7259,31 @@ class $$ShopUsersTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> auditLogRefs<T extends Object>(
+    Expression<T> Function($$AuditLogTableAnnotationComposer a) f,
+  ) {
+    final $$AuditLogTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.auditLog,
+      getReferencedColumn: (t) => t.recordedBy,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AuditLogTableAnnotationComposer(
+            $db: $db,
+            $table: $db.auditLog,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ShopUsersTableTableManager
@@ -6565,6 +7304,7 @@ class $$ShopUsersTableTableManager
             bool reservationsRefs,
             bool salesRefs,
             bool paymentsRefs,
+            bool auditLogRefs,
           })
         > {
   $$ShopUsersTableTableManager(_$AppDatabase db, $ShopUsersTable table)
@@ -6632,6 +7372,7 @@ class $$ShopUsersTableTableManager
                 reservationsRefs = false,
                 salesRefs = false,
                 paymentsRefs = false,
+                auditLogRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -6640,6 +7381,7 @@ class $$ShopUsersTableTableManager
                     if (reservationsRefs) db.reservations,
                     if (salesRefs) db.sales,
                     if (paymentsRefs) db.payments,
+                    if (auditLogRefs) db.auditLog,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -6724,6 +7466,26 @@ class $$ShopUsersTableTableManager
                           referencedColumn: 'recorded_by',
                           typedResults: items,
                         ),
+                      if (auditLogRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ShopUser,
+                          $ShopUsersTable,
+                          AuditLogEntry,
+                          $AuditLogTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ShopUsersTableReferences
+                              ._auditLogRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ShopUsersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).auditLogRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'recorded_by',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -6749,18 +7511,23 @@ typedef $$ShopUsersTableProcessedTableManager =
         bool reservationsRefs,
         bool salesRefs,
         bool paymentsRefs,
+        bool auditLogRefs,
       })
     >;
 typedef $$AppSettingsTableCreateCompanionBuilder =
     AppSettingsCompanion Function({
       required String key,
       required String value,
+      Value<String?> ownerRecoveryCodeHash,
+      Value<String?> ownerRecoveryCodeSalt,
       Value<int> rowid,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
       Value<String> key,
       Value<String> value,
+      Value<String?> ownerRecoveryCodeHash,
+      Value<String?> ownerRecoveryCodeSalt,
       Value<int> rowid,
     });
 
@@ -6780,6 +7547,16 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<String> get value => $composableBuilder(
     column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerRecoveryCodeHash => $composableBuilder(
+    column: $table.ownerRecoveryCodeHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerRecoveryCodeSalt => $composableBuilder(
+    column: $table.ownerRecoveryCodeSalt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6802,6 +7579,16 @@ class $$AppSettingsTableOrderingComposer
     column: $table.value,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get ownerRecoveryCodeHash => $composableBuilder(
+    column: $table.ownerRecoveryCodeHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerRecoveryCodeSalt => $composableBuilder(
+    column: $table.ownerRecoveryCodeSalt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -6818,6 +7605,16 @@ class $$AppSettingsTableAnnotationComposer
 
   GeneratedColumn<String> get value =>
       $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumn<String> get ownerRecoveryCodeHash => $composableBuilder(
+    column: $table.ownerRecoveryCodeHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerRecoveryCodeSalt => $composableBuilder(
+    column: $table.ownerRecoveryCodeSalt,
+    builder: (column) => column,
+  );
 }
 
 class $$AppSettingsTableTableManager
@@ -6849,19 +7646,32 @@ class $$AppSettingsTableTableManager
               $$AppSettingsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$AppSettingsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<String> key = const Value.absent(),
-            Value<String> value = const Value.absent(),
-            Value<int> rowid = const Value.absent(),
-          }) => AppSettingsCompanion(key: key, value: value, rowid: rowid),
+          updateCompanionCallback:
+              ({
+                Value<String> key = const Value.absent(),
+                Value<String> value = const Value.absent(),
+                Value<String?> ownerRecoveryCodeHash = const Value.absent(),
+                Value<String?> ownerRecoveryCodeSalt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AppSettingsCompanion(
+                key: key,
+                value: value,
+                ownerRecoveryCodeHash: ownerRecoveryCodeHash,
+                ownerRecoveryCodeSalt: ownerRecoveryCodeSalt,
+                rowid: rowid,
+              ),
           createCompanionCallback:
               ({
                 required String key,
                 required String value,
+                Value<String?> ownerRecoveryCodeHash = const Value.absent(),
+                Value<String?> ownerRecoveryCodeSalt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 key: key,
                 value: value,
+                ownerRecoveryCodeHash: ownerRecoveryCodeHash,
+                ownerRecoveryCodeSalt: ownerRecoveryCodeSalt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9938,6 +10748,7 @@ typedef $$SaleItemsTableCreateCompanionBuilder = SaleItemsCompanion Function({
   required int productId,
   required StockQty quantity,
   required int unitPrice,
+  required int originalUnitPrice,
   required int unitCostPrice,
   required int lineTotal,
 });
@@ -9947,6 +10758,7 @@ typedef $$SaleItemsTableUpdateCompanionBuilder = SaleItemsCompanion Function({
   Value<int> productId,
   Value<StockQty> quantity,
   Value<int> unitPrice,
+  Value<int> originalUnitPrice,
   Value<int> unitCostPrice,
   Value<int> lineTotal,
 });
@@ -10012,6 +10824,11 @@ class $$SaleItemsTableFilterComposer
 
   ColumnFilters<int> get unitPrice => $composableBuilder(
     column: $table.unitPrice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get originalUnitPrice => $composableBuilder(
+    column: $table.originalUnitPrice,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10096,6 +10913,11 @@ class $$SaleItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get originalUnitPrice => $composableBuilder(
+    column: $table.originalUnitPrice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get unitCostPrice => $composableBuilder(
     column: $table.unitCostPrice,
     builder: (column) => ColumnOrderings(column),
@@ -10170,6 +10992,11 @@ class $$SaleItemsTableAnnotationComposer
 
   GeneratedColumn<int> get unitPrice =>
       $composableBuilder(column: $table.unitPrice, builder: (column) => column);
+
+  GeneratedColumn<int> get originalUnitPrice => $composableBuilder(
+    column: $table.originalUnitPrice,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get unitCostPrice => $composableBuilder(
     column: $table.unitCostPrice,
@@ -10259,6 +11086,7 @@ class $$SaleItemsTableTableManager
                 Value<int> productId = const Value.absent(),
                 Value<StockQty> quantity = const Value.absent(),
                 Value<int> unitPrice = const Value.absent(),
+                Value<int> originalUnitPrice = const Value.absent(),
                 Value<int> unitCostPrice = const Value.absent(),
                 Value<int> lineTotal = const Value.absent(),
               }) => SaleItemsCompanion(
@@ -10267,6 +11095,7 @@ class $$SaleItemsTableTableManager
                 productId: productId,
                 quantity: quantity,
                 unitPrice: unitPrice,
+                originalUnitPrice: originalUnitPrice,
                 unitCostPrice: unitCostPrice,
                 lineTotal: lineTotal,
               ),
@@ -10277,6 +11106,7 @@ class $$SaleItemsTableTableManager
                 required int productId,
                 required StockQty quantity,
                 required int unitPrice,
+                required int originalUnitPrice,
                 required int unitCostPrice,
                 required int lineTotal,
               }) => SaleItemsCompanion.insert(
@@ -10285,6 +11115,7 @@ class $$SaleItemsTableTableManager
                 productId: productId,
                 quantity: quantity,
                 unitPrice: unitPrice,
+                originalUnitPrice: originalUnitPrice,
                 unitCostPrice: unitCostPrice,
                 lineTotal: lineTotal,
               ),
@@ -12262,6 +13093,353 @@ typedef $$ExpensesTableProcessedTableManager =
       Expense,
       PrefetchHooks Function({bool categoryId, bool recordedBy, bool voidedBy})
     >;
+typedef $$AuditLogTableCreateCompanionBuilder = AuditLogCompanion Function({
+  Value<int> id,
+  required String action,
+  required String entityType,
+  required int entityId,
+  Value<String?> details,
+  required int recordedBy,
+  required DateTime createdAt,
+});
+typedef $$AuditLogTableUpdateCompanionBuilder = AuditLogCompanion Function({
+  Value<int> id,
+  Value<String> action,
+  Value<String> entityType,
+  Value<int> entityId,
+  Value<String?> details,
+  Value<int> recordedBy,
+  Value<DateTime> createdAt,
+});
+
+final class $$AuditLogTableReferences
+    extends BaseReferences<_$AppDatabase, $AuditLogTable, AuditLogEntry> {
+  $$AuditLogTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ShopUsersTable _recordedByTable(_$AppDatabase db) =>
+      db.shopUsers.createAlias('audit_log__recorded_by__shop_users__id');
+
+  $$ShopUsersTableProcessedTableManager get recordedBy {
+    final $_column = $_itemColumn<int>('recorded_by')!;
+
+    final manager = $$ShopUsersTableTableManager(
+      $_db,
+      $_db.shopUsers,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_recordedByTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AuditLogTableFilterComposer
+    extends Composer<_$AppDatabase, $AuditLogTable> {
+  $$AuditLogTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get details => $composableBuilder(
+    column: $table.details,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ShopUsersTableFilterComposer get recordedBy {
+    final $$ShopUsersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordedBy,
+      referencedTable: $db.shopUsers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShopUsersTableFilterComposer(
+            $db: $db,
+            $table: $db.shopUsers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AuditLogTableOrderingComposer
+    extends Composer<_$AppDatabase, $AuditLogTable> {
+  $$AuditLogTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get details => $composableBuilder(
+    column: $table.details,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ShopUsersTableOrderingComposer get recordedBy {
+    final $$ShopUsersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordedBy,
+      referencedTable: $db.shopUsers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShopUsersTableOrderingComposer(
+            $db: $db,
+            $table: $db.shopUsers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AuditLogTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AuditLogTable> {
+  $$AuditLogTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
+  GeneratedColumn<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get entityId =>
+      $composableBuilder(column: $table.entityId, builder: (column) => column);
+
+  GeneratedColumn<String> get details =>
+      $composableBuilder(column: $table.details, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$ShopUsersTableAnnotationComposer get recordedBy {
+    final $$ShopUsersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordedBy,
+      referencedTable: $db.shopUsers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShopUsersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.shopUsers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AuditLogTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AuditLogTable,
+          AuditLogEntry,
+          $$AuditLogTableFilterComposer,
+          $$AuditLogTableOrderingComposer,
+          $$AuditLogTableAnnotationComposer,
+          $$AuditLogTableCreateCompanionBuilder,
+          $$AuditLogTableUpdateCompanionBuilder,
+          (AuditLogEntry, $$AuditLogTableReferences),
+          AuditLogEntry,
+          PrefetchHooks Function({bool recordedBy})
+        > {
+  $$AuditLogTableTableManager(_$AppDatabase db, $AuditLogTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AuditLogTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AuditLogTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AuditLogTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> action = const Value.absent(),
+                Value<String> entityType = const Value.absent(),
+                Value<int> entityId = const Value.absent(),
+                Value<String?> details = const Value.absent(),
+                Value<int> recordedBy = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => AuditLogCompanion(
+                id: id,
+                action: action,
+                entityType: entityType,
+                entityId: entityId,
+                details: details,
+                recordedBy: recordedBy,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String action,
+                required String entityType,
+                required int entityId,
+                Value<String?> details = const Value.absent(),
+                required int recordedBy,
+                required DateTime createdAt,
+              }) => AuditLogCompanion.insert(
+                id: id,
+                action: action,
+                entityType: entityType,
+                entityId: entityId,
+                details: details,
+                recordedBy: recordedBy,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AuditLogTable, AuditLogEntry>(table),
+                  $$AuditLogTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({recordedBy = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (recordedBy) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.recordedBy,
+                        referencedTable: $$AuditLogTableReferences
+                            ._recordedByTable(db),
+                        referencedColumn: $$AuditLogTableReferences
+                            ._recordedByTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AuditLogTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AuditLogTable,
+      AuditLogEntry,
+      $$AuditLogTableFilterComposer,
+      $$AuditLogTableOrderingComposer,
+      $$AuditLogTableAnnotationComposer,
+      $$AuditLogTableCreateCompanionBuilder,
+      $$AuditLogTableUpdateCompanionBuilder,
+      (AuditLogEntry, $$AuditLogTableReferences),
+      AuditLogEntry,
+      PrefetchHooks Function({bool recordedBy})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -12290,4 +13468,6 @@ class $AppDatabaseManager {
       $$ExpenseCategoriesTableTableManager(_db, _db.expenseCategories);
   $$ExpensesTableTableManager get expenses =>
       $$ExpensesTableTableManager(_db, _db.expenses);
+  $$AuditLogTableTableManager get auditLog =>
+      $$AuditLogTableTableManager(_db, _db.auditLog);
 }

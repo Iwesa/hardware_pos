@@ -79,6 +79,20 @@ abstract final class ReportExporter {
           s.balance,
         ],
       [],
+      [AppStrings.priceAdjustmentsSection],
+      _adjustmentHeader,
+      for (final i in r.priceAdjustments)
+        [
+          i.saleNumber,
+          EatTime.formatDateTime(i.saleDate),
+          i.productName,
+          i.quantity.format(),
+          i.unit.label,
+          i.unitPrice,
+          i.originalUnitPrice,
+          i.lineTotal,
+        ],
+      [],
       [AppStrings.expensesSection],
       expenseHeader,
       for (final e in r.expenses)
@@ -257,6 +271,26 @@ abstract final class ReportExporter {
               rightAligned: const [3, 4],
             ),
           ],
+          if (r.priceAdjustments.isNotEmpty) ...[
+            _heading(AppStrings.priceAdjustmentsSection),
+            _table(
+              headers: _adjustmentHeader,
+              data: [
+                for (final i in r.priceAdjustments)
+                  [
+                    i.saleNumber,
+                    EatTime.formatDateTime(i.saleDate),
+                    i.productName,
+                    i.quantity.format(),
+                    i.unit.label,
+                    formatKes(i.unitPrice),
+                    formatKes(i.originalUnitPrice),
+                    formatKes(i.lineTotal),
+                  ],
+              ],
+              rightAligned: const [3, 5, 6, 7],
+            ),
+          ],
           if (r.expenses.isNotEmpty) ...[
             _heading(AppStrings.expensesSection),
             _table(
@@ -280,6 +314,17 @@ abstract final class ReportExporter {
     );
     return doc.save();
   }
+  static const List<String> _adjustmentHeader = [
+    AppStrings.colSaleNumber,
+    AppStrings.colDateTime,
+    AppStrings.colProduct,
+    AppStrings.colQuantity,
+    AppStrings.colUnit,
+    AppStrings.colSoldPrice,
+    AppStrings.colCatalogPrice,
+    AppStrings.colTotal,
+  ];
+
   /// `report_day_2026-11-28.csv`, `report_month_2026-11.pdf`
   static String fileName(PeriodReport r, String extension) =>
       'report_${r.period.name}_${r.label}.$extension';

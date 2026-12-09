@@ -242,3 +242,23 @@ Conventions for every task:
   - `test/core/report_period_test.dart` (week and month boundaries, stepping, `isLatest`), Phase 8 group in `report_repository_test.dart` (math excluding voided expenses and cancelled sales, category grouping, day rows summing to week and month totals), PDF tests for all three modes in `report_exporter_test.dart`, stepping flow in `dashboard_reports_flow_test.dart`, 1.3x text on 360 dp in `accessibility_test.dart`.
 - [x] 8.6 **Gate 8**: `dart run build_runner build`, `flutter analyze`, `flutter test`, `flutter build apk --release`.
 - [x] 8.7 Manual check on a device: switch Daily / Weekly / Monthly, step back and confirm Next stops at the current period, log an expense and see net profit drop (and turn red when negative), export and open the PDF for each mode.
+
+## Phase 9: PIN recovery, restore PIN preservation, Items Sold and PIN-free price adjustments (schema v3)
+- [x] 9.1 Schema v3
+  - `schemaVersion` 3. `onUpgrade` from 1 and 2 adds `app_settings.owner_recovery_code_hash` and `owner_recovery_code_salt`, adds `sale_items.original_unit_price` backfilled to `unit_price`, and creates `audit_log`. `RestoreService.validate` accepts `user_version` 1, 2 or 3 and checks the v3 columns when the version is 3 (design 13.1).
+- [x] 9.2 Owner Recovery Code
+  - `RecoveryCodeGenerator` (`XXXX-XXXX-XXXX`, unambiguous alphabet), salted PBKDF2 hash through `PinHasher.hashSecret`. Two-step first-run setup with a "saved" confirmation; "Set up PIN recovery" prompt in Owner Settings for upgraded shops (design 13.2).
+- [x] 9.3 Settings > Security & PINs
+  - Owner: Change Owner PIN, Reset Staff PIN (clears the Staff lockout), Regenerate Recovery Code (Owner PIN, shown once). Staff: Change Staff PIN (design 13.4).
+- [x] 9.4 Forgotten Owner PIN
+  - 48 dp **Forgot Owner PIN?** on the Owner PIN screen. The code check shares the Owner lockout counter and cooldown; success sets the new PIN, clears the lockout and rotates the code (design 13.3).
+- [x] 9.5 Keep this phone's PINs on restore
+  - `restore(..., preserveCurrentPins = true)` captures PIN hashes, the biometric setting and the recovery hash before closing, then updates the restored rows in place by role after reopening. Restore dialog switch, on by default, with help text (design 13.5).
+- [x] 9.6 Items Sold tab
+  - Receipts | Items Sold selector, product-name search, Today / This Week / This Month / All chips on EAT boundaries, newest first, cancelled sales excluded, Price adjusted tag, tap opens the receipt (design 13.6).
+- [x] 9.7 PIN-free checkout price adjustments
+  - No Owner PIN for cart prices; positive integers only. `original_unit_price` on every line, one `audit_log` row per adjusted line, Price adjusted (Was KES X) in the cart, receipt text and PDF, Items Sold, and Owner Reports (screen, CSV, PDF) (design 13.7).
+- [x] 9.8 Tests
+  - `test/core/recovery_code_test.dart`, `test/core/sold_items_period_test.dart`, `test/data/repositories/auth_recovery_test.dart`, `test/data/repositories/sold_items_test.dart`, the price-adjustment group in `sales_repository_test.dart`, `cart_notifier_test.dart`, `test/data/database/migration_v3_test.dart` (v1 and v2 to v3), `test/data/services/restore_preserve_pins_test.dart`, widget and 1.3x text / 48 dp checks in `test/features/phase9_flow_test.dart`, the updated setup flow in `app_flow_test.dart` and cart flow in `accessibility_test.dart`.
+- [x] 9.9 **Gate 9**: `dart run build_runner build`, `flutter analyze`, `flutter test`, `flutter build apk --release`.
+- [x] 9.10 Manual check on a device: a fresh install shows the Recovery Code and requires confirming it was saved; upgrade an existing v2 install and generate a code from the Settings prompt; reset a forgotten Owner PIN with the code and confirm the old code no longer works; restore a backup from another phone with the switch on (this phone's PINs still work) and off (the backup's PINs work); sell at an adjusted price as Staff without a PIN and find the tag in the cart, receipt PDF, Items Sold and the Owner report.

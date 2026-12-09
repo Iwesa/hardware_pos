@@ -309,11 +309,52 @@ class _ReportBody extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(s.saleNumber),
-              subtitle: Text(EatTime.formatDateTime(s.saleDate)),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(EatTime.formatDateTime(s.saleDate)),
+                  if (r.adjustedSaleIds.contains(s.id))
+                    Text(
+                      AppStrings.priceAdjusted,
+                      key: ValueKey('report-sale-adjusted-${s.id}'),
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.tertiary),
+                    ),
+                ],
+              ),
               trailing: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [Text(formatKes(s.totalAmount)), StatusBadge.sale(context, s.status)],
+              ),
+            ),
+        ],
+        // Owner review of checkout price changes, for every period.
+        if (r.priceAdjustments.isNotEmpty) ...[
+          section(AppStrings.priceAdjustmentsSection),
+          for (final i in r.priceAdjustments)
+            Padding(
+              key: ValueKey('report-adjustment-${i.itemId}'),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(i.productName)),
+                      const SizedBox(width: 8),
+                      Text(formatKes(i.lineTotal), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                  Text(
+                    '${i.saleNumber}  '
+                    '${AppStrings.lineSummary(i.quantity.format(), i.unit.label, formatKes(i.unitPrice))}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  Text(
+                    AppStrings.priceAdjustedWas(formatKes(i.originalUnitPrice)),
+                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.tertiary),
+                  ),
+                ],
               ),
             ),
         ],

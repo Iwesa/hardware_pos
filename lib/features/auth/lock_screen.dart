@@ -7,6 +7,7 @@ import '../../core/errors/domain_exceptions.dart';
 import '../../core/errors/error_messages.dart';
 import '../../shared/widgets/pin_pad.dart';
 import 'auth_providers.dart';
+import 'forgot_owner_pin_screen.dart';
 import 'session.dart';
 
 /// Profile picker plus PIN entry (R1.4, R1.5), and the idle lock screen (R1.8).
@@ -84,6 +85,15 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                               : AppStrings.signIn,
                           onSubmit: (pin) => _submitPin(role, pin),
                         ),
+                        if (role == Role.owner)
+                          TextButton(
+                            key: const ValueKey('forgot-owner-pin'),
+                            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<bool>(builder: (_) => const ForgotOwnerPinScreen()),
+                            ),
+                            child: const Text(AppStrings.forgotOwnerPin),
+                          ),
                         if (session.locked && biometricEnabled && biometricAvailable) ...[
                           const SizedBox(height: 8),
                           OutlinedButton.icon(

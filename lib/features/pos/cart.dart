@@ -7,42 +7,49 @@ import '../../core/utils/stock_qty.dart';
 import '../../data/database/app_database.dart';
 import '../../data/providers.dart';
 import '../../data/repositories/sales_models.dart';
-import '../auth/owner_approval.dart';
 import '../auth/session.dart';
 
 /// One product in the cart. There is never more than one line per product.
 @immutable
 class CartLine {
-  const CartLine({required this.product, required this.quantity, required this.unitPrice});
+  const CartLine({
+    required this.product,
+    required this.quantity,
+    required this.unitPrice,
+    required this.originalUnitPrice,
+  });
 
   final Product product;
   final StockQty quantity;
+
+  /// Price charged for this line. Any positive amount is allowed.
   final int unitPrice;
+
+  /// Catalog price when the product was added to the cart.
+  final int originalUnitPrice;
 
   int get productId => product.id;
   int get lineTotal => quantity.priceFor(unitPrice);
-  bool get isPriceOverride => unitPrice != product.sellingPrice;
+  bool get isPriceAdjusted => unitPrice != originalUnitPrice;
 
   CartLine copyWith({Product? product, StockQty? quantity, int? unitPrice}) => CartLine(
     product: product ?? this.product,
     quantity: quantity ?? this.quantity,
     unitPrice: unitPrice ?? this.unitPrice,
+    originalUnitPrice: originalUnitPrice,
   );
 }
 
 @immutable
 class CartState {
-  const CartState({this.lines = const [], this.customer, this.priceApproval});
+  const CartState({this.lines = const [], this.customer});
 
   final List<CartLine> lines;
   final Customer? customer;
 
-  /// Latest Owner approval for a price override. Spent by checkout.
-  final OwnerApproval? priceApproval;
-
   bool get isEmpty => lines.isEmpty;
   int get total => lines.fold<int>(0, (sum, l) => sum + l.lineTotal);
-  bool get hasPriceOverride => lines.any((l) => l.isPriceOverride);
+  bool get hasPriceAdjustment => lines.any((l) => l.isPriceAdjusted);
 
   CartLine? lineFor(int productId) {
     for (final line in lines) {
@@ -55,11 +62,9 @@ class CartState {
     List<CartLine>? lines,
     Customer? customer,
     bool clearCustomer = false,
-    OwnerApproval? priceApproval,
   }) => CartState(
     lines: lines ?? this.lines,
     customer: clearCustomer ? null : (customer ?? this.customer),
-    priceApproval: priceApproval ?? this.priceApproval,
   );
 
   /// Products whose cart quantity exceeds the latest available stock (R7.4),
@@ -81,13 +86,12 @@ class CartState {
             CheckoutLine(
               productId: l.productId,
               quantity: l.quantity,
-              unitPrice: l.isPriceOverride ? l.unitPrice : null,
+              unitPrice: l.isPriceAdjusted ? l.unitPrice : null,
             ),
         ],
         tenders: tenders,
         customerId: customer?.id,
         recordedBy: recordedBy,
-        priceApproval: hasPriceOverride ? priceApproval : null,
       );
 }
 
@@ -111,7 +115,12 @@ class CartNotifier extends Notifier<CartState> {
     state = state.copyWith(
       lines: [
         ...state.lines,
-        CartLine(product: product, quantity: StockQty.one, unitPrice: product.sellingPrice),
+        CartLine(
+          product: product,
+          quantity: StockQty.one,
+          unitPrice: product.sellingPrice,
+          originalUnitPrice: product.sellingPrice,
+        ),
       ],
     );
   }
@@ -128,38 +137,15 @@ class CartNotifier extends Notifier<CartState> {
     _replace(line.copyWith(quantity: quantity));
   }
 
-  /// Sets the line's price. Going back to `selling_price` needs nothing; any
-  /// other price needs a valid price-override approval (R7.5), which replaces
-  /// the price on this product's single line.
-  void setPrice(int productId, int unitPrice, {OwnerApproval? approval}) {
+  /// Sets the line's price. No PIN is needed: any positive whole-shilling price
+  /// is allowed. The line keeps its catalog [CartLine.originalUnitPrice], so
+  /// checkout can record and flag the adjustment.
+  void setPrice(int productId, int unitPrice) {
     final line = _require(productId);
-    if (unitPrice < 0) {
-      throw const ValidationException('unit_price', AppStrings.amountRule);
+    if (unitPrice <= 0) {
+      throw const ValidationException('unit_price', AppStrings.priceAboveZeroRule);
     }
-    if (unitPrice == line.product.sellingPrice) {
-      _replace(line.copyWith(unitPrice: unitPrice));
-      return;
-    }
-    final now = ref.read(clockProvider).now();
-    if (approval == null) {
-      throw const UnauthorizedPinException(UnauthorizedReason.missingApproval);
-    }
-    approval.verify(OwnerAction.priceOverride, now);
-    state = state.copyWith(
-      lines: [for (final l in state.lines) l.productId == productId ? l.copyWith(unitPrice: unitPrice) : l],
-      priceApproval: approval,
-    );
-  }
-
-  /// Replaces the stored approval (used when it expired before checkout).
-  void setPriceApproval(OwnerApproval approval) =>
-      state = state.copyWith(priceApproval: approval);
-
-  /// True if checkout can use the stored approval right now.
-  bool hasUsableApproval() {
-    final approval = state.priceApproval;
-    if (approval == null) return false;
-    return approval.isValidFor(OwnerAction.priceOverride, ref.read(clockProvider).now());
+    _replace(line.copyWith(unitPrice: unitPrice));
   }
 
   void remove(int productId) => state = state.copyWith(

@@ -56,7 +56,11 @@ class SaleItems extends Table {
   IntColumn get productId =>
       integer().references(Products, #id, onDelete: KeyAction.restrict)();
   IntColumn get quantity => integer().map(const StockQtyConverter())();
+  /// Price charged. Differs from [originalUnitPrice] when it was adjusted at checkout.
   IntColumn get unitPrice => integer()();
+
+  /// Catalog selling_price at the time of sale (schema v3).
+  IntColumn get originalUnitPrice => integer()();
 
   /// Snapshot of `Product.cost_price` at checkout.
   IntColumn get unitCostPrice => integer()();
